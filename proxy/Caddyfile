@@ -23,12 +23,22 @@ http://:8081 {
 		-Server
 	}
 
-	respond /healthz 200
+	# "handle" blocks are mutually exclusive and Caddy runs them before a bare
+	# "respond", so every route is a handle block. Caddy sorts blocks with
+	# a single path matcher longest path first, so /grafana/metrics is
+	# matched before /grafana*.
+	handle /healthz {
+		respond 200
+	}
 
 	# Operational endpoints are not published to users: Prometheus scrapes
 	# them inside the Docker network.
-	respond /metrics 404
-	respond /grafana/metrics 404
+	handle /metrics* {
+		respond 404
+	}
+	handle /grafana/metrics* {
+		respond 404
+	}
 
 	# Grafana (lab 5): dashboards and alerting behind its own login,
 	# served from a sub-path so one domain and one certificate are enough.
