@@ -1,0 +1,151 @@
+# DORA Meter
+
+Інструментальний засіб автоматизованого вимірювання метрик ефективності DevOps (DORA) для репозиторіїв програмного коду. Курсовий проєкт з дисципліни «Життєвий цикл ПЗ та DevOps-технології», ТНТУ.
+
+Сервіс за розкладом опитує GitHub REST API (workflow runs, коміти, релізи, issues) і обчислює для кожного доданого репозиторію частоту розгортань, час проходження змін, частку невдалих змін, час відновлення та частку вимушених розгортань.
+
+## Стан проєкту
+
+| Лабораторна | Зміст | Тег |
+|---|---|---|
+| 1 | Вимоги, ЖЦ, C4, Deployment View, ADR-001/002 | `lab1` |
+| 2 | Контейнеризація | — |
+| 3 | CI | — |
+| 4 | Terraform + Ansible | — |
+| 5 | CD + моніторинг | — |
+
+## Документація
+
+- [Вимоги: User Stories і НФВ](docs/requirements/requirements.md)
+- [Життєвий цикл і методологія](docs/requirements/process.md)
+- [Модель архітектури (Structurizr DSL)](docs/architecture/workspace.dsl)
+- [Журнал ADR](docs/architecture/adr/README.md)
+
+Перевірити модель: `structurizr-cli validate -workspace docs/architecture/workspace.dsl`
+
+## C4: System Context
+
+```mermaid
+flowchart TB
+    lead["<b>Team Lead / Developer</b><br/>[Person]<br/>Analyses the speed and stability<br/>of the team's software delivery"]
+    admin["<b>Administrator</b><br/>[Person]<br/>Monitors data synchronisation<br/>and system health"]
+    sys["<b>DORA Meter</b><br/>[Software System]<br/>Collects data from GitHub and<br/>calculates DORA metrics per repository"]
+    gh["<b>GitHub</b><br/>[External System]<br/>REST API: workflow runs, commits,<br/>releases, issues; OAuth 2.0"]
+    tg["<b>Telegram</b><br/>[External System]<br/>Delivers failure<br/>notifications"]
+
+    lead -->|"Views metrics, compares<br/>repositories, exports CSV<br/>[HTTPS]"| sys
+    admin -->|"Manages the system,<br/>views dashboards and alerts<br/>[HTTPS]"| sys
+    sys -->|"Polls event history<br/>every 10 min<br/>[HTTPS, REST/JSON]"| gh
+    sys -->|"Authenticates users<br/>[OAuth 2.0]"| gh
+    sys -->|"Sends alerts<br/>[HTTPS, Bot API]"| tg
+    tg -.->|"Notifications"| admin
+
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class lead,admin person
+    class sys system
+    class gh,tg ext
+```
+
+## C4: Container
+
+```mermaid
+flowchart TB
+    user["<b>Team Lead / Developer</b><br/>[Person]"]
+    admin["<b>Administrator</b><br/>[Person]"]
+
+    subgraph boundary["DORA Meter [Software System]"]
+        direction TB
+        proxy["<b>Reverse Proxy</b><br/>[Container: Caddy 2]<br/>TLS termination,<br/>request routing"]
+        web["<b>Web App / API</b><br/>[Container: Python 3.12, FastAPI, Jinja2]<br/>Dashboard, comparison, CSV export,<br/>REST API, /metrics"]
+        collector["<b>Collector</b><br/>[Container: Python 3.12, httpx, APScheduler]<br/>Polls the GitHub API on schedule,<br/>stores raw events"]
+        calc["<b>Calculator</b><br/>[Container: Python 3.12, APScheduler]<br/>Applies ADR-001 rules,<br/>computes metrics per period"]
+        db[("<b>Database</b><br/>[Container: PostgreSQL 16]<br/>Repositories, rules, deployments,<br/>commits, metric snapshots")]
+        prom["<b>Prometheus</b><br/>[Container: Prometheus 3]<br/>Collects technical<br/>and DORA metrics"]
+        graf["<b>Grafana</b><br/>[Container: Grafana 12]<br/>Dashboards and<br/>alert rule"]
+    end
+
+    gh["<b>GitHub</b><br/>[External System]<br/>REST API, OAuth 2.0"]
+    tg["<b>Telegram</b><br/>[External System]"]
+
+    user -->|"HTTPS :443"| proxy
+    admin -->|"HTTPS :443"| proxy
+    proxy -->|"HTTP :8000"| web
+    proxy -->|"HTTP :3000"| graf
+    web -->|"SQL, TCP :5432"| db
+    web -->|"OAuth 2.0 [HTTPS]"| gh
+    collector -->|"REST/JSON, ETag [HTTPS]"| gh
+    collector -->|"SQL, TCP :5432"| db
+    calc -->|"SQL, TCP :5432"| db
+    prom -->|"Scrape /metrics [HTTP]"| web
+    prom -->|"Scrape /metrics [HTTP]"| collector
+    prom -->|"Scrape /metrics [HTTP]"| calc
+    graf -->|"PromQL [HTTP :9090]"| prom
+    graf -->|"Bot API [HTTPS]"| tg
+
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class user,admin person
+    class proxy,web,collector,calc,db,prom,graf cont
+    class gh,tg ext
+    style boundary fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+```
+
+## Deployment View (4+1)
+
+```mermaid
+flowchart TB
+    users(["Users<br/>[Web browser]"])
+
+    subgraph gh["GitHub [Deployment Node: SaaS]"]
+        direction TB
+        ghapi["<b>GitHub REST API</b><br/>api.github.com"]
+        actions["<b>GitHub Actions</b><br/>CI/CD pipeline"]
+        ghcr["<b>GHCR</b><br/>Container Registry"]
+    end
+
+    subgraph az["Microsoft Azure, West Europe [Deployment Node]"]
+        direction TB
+        subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24 · NSG: 443 from anywhere, 22 from admin IP only"]
+            direction TB
+            subgraph vm["VM Standard_B2s · Ubuntu 24.04 LTS · Docker Engine + Compose"]
+                direction TB
+                proxy["<b>caddy</b><br/>:80, :443<br/>networks: frontend, backend"]
+                grafana["<b>grafana</b> :3000<br/>networks: frontend, monitoring"]
+                web["<b>web</b> :8000<br/>networks: backend, monitoring"]
+                collector["<b>collector</b><br/>networks: backend, monitoring"]
+                calc["<b>calculator</b><br/>networks: backend, monitoring"]
+                pg[("<b>postgres</b> :5432<br/>network: backend (internal)<br/>volume pgdata")]
+                prom["<b>prometheus</b> :9090<br/>+ node-exporter, cAdvisor<br/>network: monitoring"]
+            end
+        end
+        blob[("<b>Storage Account</b><br/>Blob container: backups")]
+    end
+
+    users -->|"HTTPS :443"| proxy
+    proxy --> web
+    proxy --> grafana
+    grafana -->|"PromQL"| prom
+    prom -->|"scrape /metrics"| web
+    web --> pg
+    collector --> pg
+    calc --> pg
+    collector -->|"HTTPS, REST/JSON"| ghapi
+    actions -->|"docker push"| ghcr
+    actions -->|"SSH :22, Ansible"| vm
+    ghcr -.->|"docker pull, HTTPS"| vm
+    pg -.->|"pg_dump daily at 02:00"| blob
+
+    classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    class proxy,grafana,web,collector,calc,pg,prom cont
+    class actions,ghcr,ghapi,blob ext
+    class users person
+    style gh fill:#f4f4f4,stroke:#444,color:#000
+    style az fill:#f4f4f4,stroke:#444,color:#000
+    style vnet fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+    style vm fill:#eef4fb,stroke:#2e6295,color:#000
+```

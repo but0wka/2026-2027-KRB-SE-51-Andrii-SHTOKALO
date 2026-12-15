@@ -1,0 +1,52 @@
+flowchart TB
+    users(["Users<br/>[Web browser]"])
+
+    subgraph gh["GitHub [Deployment Node: SaaS]"]
+        direction TB
+        ghapi["<b>GitHub REST API</b><br/>api.github.com"]
+        actions["<b>GitHub Actions</b><br/>CI/CD pipeline"]
+        ghcr["<b>GHCR</b><br/>Container Registry"]
+    end
+
+    subgraph az["Microsoft Azure, West Europe [Deployment Node]"]
+        direction TB
+        subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24 · NSG: 443 from anywhere, 22 from admin IP only"]
+            direction TB
+            subgraph vm["VM Standard_B2s · Ubuntu 24.04 LTS · Docker Engine + Compose"]
+                direction TB
+                proxy["<b>caddy</b><br/>:80, :443<br/>networks: frontend, backend"]
+                grafana["<b>grafana</b> :3000<br/>networks: frontend, monitoring"]
+                web["<b>web</b> :8000<br/>networks: backend, monitoring"]
+                collector["<b>collector</b><br/>networks: backend, monitoring"]
+                calc["<b>calculator</b><br/>networks: backend, monitoring"]
+                pg[("<b>postgres</b> :5432<br/>network: backend (internal)<br/>volume pgdata")]
+                prom["<b>prometheus</b> :9090<br/>+ node-exporter, cAdvisor<br/>network: monitoring"]
+            end
+        end
+        blob[("<b>Storage Account</b><br/>Blob container: backups")]
+    end
+
+    users -->|"HTTPS :443"| proxy
+    proxy --> web
+    proxy --> grafana
+    grafana -->|"PromQL"| prom
+    prom -->|"scrape /metrics"| web
+    web --> pg
+    collector --> pg
+    calc --> pg
+    collector -->|"HTTPS, REST/JSON"| ghapi
+    actions -->|"docker push"| ghcr
+    actions -->|"SSH :22, Ansible"| vm
+    ghcr -.->|"docker pull, HTTPS"| vm
+    pg -.->|"pg_dump daily at 02:00"| blob
+
+    classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    class proxy,grafana,web,collector,calc,pg,prom cont
+    class actions,ghcr,ghapi,blob ext
+    class users person
+    style gh fill:#f4f4f4,stroke:#444,color:#000
+    style az fill:#f4f4f4,stroke:#444,color:#000
+    style vnet fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+    style vm fill:#eef4fb,stroke:#2e6295,color:#000

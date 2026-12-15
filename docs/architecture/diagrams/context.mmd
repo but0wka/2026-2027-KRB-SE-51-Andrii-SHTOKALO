@@ -1,0 +1,26 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: NETWORK_SIMPLEX
+---
+flowchart TB
+    lead["<b>Team Lead / Developer</b><br/>[Person]<br/>Analyses the speed and stability<br/>of the team's software delivery"]
+    admin["<b>Administrator</b><br/>[Person]<br/>Monitors data synchronisation<br/>and system health"]
+    sys["<b>DORA Meter</b><br/>[Software System]<br/>Collects data from GitHub and<br/>calculates DORA metrics per repository"]
+    gh["<b>GitHub</b><br/>[External System]<br/>REST API: workflow runs, commits,<br/>releases, issues; OAuth 2.0"]
+    tg["<b>Telegram</b><br/>[External System]<br/>Delivers failure<br/>notifications"]
+
+    lead -->|"Views metrics, compares<br/>repositories, exports CSV<br/>[HTTPS]"| sys
+    admin -->|"Manages the system,<br/>views dashboards and alerts<br/>[HTTPS]"| sys
+    sys -->|"Polls event history<br/>every 10 min<br/>[HTTPS, REST/JSON]"| gh
+    sys -->|"Authenticates users<br/>[OAuth 2.0]"| gh
+    sys -->|"Sends alerts<br/>[HTTPS, Bot API]"| tg
+    tg -.->|"Notifications"| admin
+
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class lead,admin person
+    class sys system
+    class gh,tg ext
