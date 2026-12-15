@@ -6,7 +6,10 @@ app_user_dir: /opt/dorameter
 app_user_deploy_key_file: ~/.ssh/dorameter_deploy.pub
 app_user_authorized_key: "{{ lookup('ansible.builtin.file', app_user_deploy_key_file | expanduser) }}"
 # Directories of the future deployment (docker-compose.yml, .env, configs)
+# Directories mounted into containers must be readable by the container users
+# (postgres uid 70, caddy uid 10002), hence 0755; backups stay private.
 app_user_subdirs:
-  - db/init
-  - proxy
-  - backups
+  - { path: db, mode: "0755" }
+  - { path: db/init, mode: "0755" }
+  - { path: proxy, mode: "0755" }
+  - { path: backups, mode: "0750" }

@@ -146,6 +146,9 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/dorameter-overview.json
+      # prometheus and loki datasources are bundled in the image; do not
+      # download "preinstalled" plugins from grafana.com at every start
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
       GF_LOG_MODE: console
       GF_LOG_CONSOLE_FORMAT: json
       # Contact point of the alert rules (provisioning/alerting/contact-points.yml)
@@ -164,10 +167,10 @@ services:
       interval: 15s
       timeout: 3s
       retries: 5
-      start_period: 30s
+      start_period: 90s                      # first start migrates the SQLite database
     deploy:
       resources:
-        limits: { cpus: "0.5", memory: 384M }
+        limits: { cpus: "0.5", memory: 768M }  # 384M was not enough for Grafana 13 (OOM in cgroup)
 
 networks:
   monitoring: {}
