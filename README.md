@@ -89,6 +89,8 @@ flowchart LR
     tag["git tag lab3 / v1.2.3"] -->|"retag, no rebuild"| ghcr
 ```
 
+Діаграми як код: [ci-pipeline.mmd](docs/architecture/diagrams/ci-pipeline.mmd) і [github-flow.mmd](docs/architecture/diagrams/github-flow.mmd) (PNG поруч).
+
 Образи: `ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/{collector,calculator,web}`. Запуск перевіреного образу без перезбирання:
 
 ```bash

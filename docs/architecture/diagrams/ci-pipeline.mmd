@@ -1,0 +1,36 @@
+flowchart LR
+    trig(["<b>Trigger</b><br/>pull_request to main<br/>push to main"])
+
+    subgraph gates["Quality gates (parallel)"]
+        direction TB
+        lp["<b>Lint Python</b><br/>ruff check, ruff format<br/>(style, bugs, bandit SAST)"]
+        lc["<b>Lint configs</b><br/>hadolint x3<br/>docker compose config"]
+        t["<b>Test</b> x3 services<br/>pytest + pytest-cov<br/>coverage >= 80%"]
+        s["<b>Security</b><br/>Trivy fs: SCA,<br/>secrets, misconfig"]
+    end
+
+    subgraph build["Build, scan & push (x3 services)"]
+        direction TB
+        b["<b>Build</b><br/>Buildx, layer cache type=gha"]
+        si["<b>Scan image</b><br/>Trivy: OS packages + libs<br/>HIGH/CRITICAL with fix = fail"]
+        p["<b>Push</b><br/>same image, main only<br/>GITHUB_TOKEN, packages: write"]
+        b --> si --> p
+    end
+
+    ghcr[("<b>GHCR</b><br/>sha-&lt;short&gt;, main")]
+    tag(["<b>git tag</b><br/>lab3, v1.2.3"])
+    promote["<b>Tag release images</b><br/>imagetools create<br/>no rebuild"]
+
+    trig --> lp & lc & t & s
+    lp & lc & t & s -->|"needs: all green"| b
+    p --> ghcr
+    tag --> promote -->|"adds tag lab3"| ghcr
+
+    classDef gate fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef bld fill:#1168bd,stroke:#0b4884,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class lp,lc,t,s gate
+    class b,si,p,promote bld
+    class ghcr,trig,tag ext
+    style gates fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+    style build fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000

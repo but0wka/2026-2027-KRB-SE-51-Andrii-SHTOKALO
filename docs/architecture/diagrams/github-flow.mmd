@@ -1,0 +1,14 @@
+gitGraph
+    commit id: "84256bd" tag: "lab2"
+    branch "PR #2 branch"
+    checkout "PR #2 branch"
+    commit id: "ruff"
+    commit id: "tests"
+    commit id: "CI"
+    commit id: "ADR-004"
+    commit id: "CVE fix" type: HIGHLIGHT
+    checkout main
+    merge "PR #2 branch" id: "46ea32c" tag: "lab3"
+    branch demo/fail-fast
+    checkout demo/fail-fast
+    commit id: "broken CFR" type: REVERSE

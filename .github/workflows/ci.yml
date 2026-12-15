@@ -230,7 +230,13 @@ jobs:
           for service in collector calculator web; do
             image="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
             source="$image:sha-${GITHUB_SHA::7}"
-            docker buildx imagetools inspect "$source" > /dev/null   # fails if main never built this commit
+            # The tag can be pushed while CI on main is still building this commit:
+            # wait up to 15 minutes, then fail if main never built it.
+            for attempt in $(seq 1 30); do
+              docker buildx imagetools inspect "$source" > /dev/null 2>&1 && break
+              [ "$attempt" = 30 ] && { echo "::error::$source not found"; exit 1; }
+              sleep 30
+            done
             docker buildx imagetools create --tag "$image:$RELEASE_TAG" "$source"
             echo "$source -> $image:$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
           done
