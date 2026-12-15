@@ -45,7 +45,7 @@ def _classify_workflow_runs(deployments: list[Deployment], window: timedelta) ->
         dep.is_rework = any(REVERT_RE.search(c.message) or HOTFIX_RE.search(c.message) for c in dep.commits)
 
         shas = [c.sha.lower() for c in dep.commits]
-        for later in deployments[i + 1:]:
+        for later in deployments[i + 1 :]:
             if later.deployed_at - dep.deployed_at > window:
                 break
             for commit in later.commits:
@@ -77,7 +77,8 @@ def _classify_releases(deployments: list[Deployment], window: timedelta) -> None
 
 def _apply_incidents(deployments: list[Deployment], incidents: list[Incident], window: timedelta) -> None:
     for incident in incidents:
-        candidates = [d for d in deployments
-                      if d.succeeded and d.deployed_at <= incident.created_at <= d.deployed_at + window]
+        candidates = [
+            d for d in deployments if d.succeeded and d.deployed_at <= incident.created_at <= d.deployed_at + window
+        ]
         if candidates:
             _mark_failure(candidates[-1], f"incident #{incident.number}")

@@ -39,8 +39,11 @@ def lead_times(deps: list[Deployment], start: datetime, end: datetime) -> list[f
             continue
         for commit in dep.commits:
             first_shipped.setdefault(commit.sha, (commit.committed_at, dep.deployed_at))
-    return [(shipped - committed).total_seconds() / HOUR
-            for committed, shipped in first_shipped.values() if start <= shipped < end]
+    return [
+        (shipped - committed).total_seconds() / HOUR
+        for committed, shipped in first_shipped.values()
+        if start <= shipped < end
+    ]
 
 
 def change_failure_rate(deps: list[Deployment], start: datetime, end: datetime) -> float | None:
@@ -55,7 +58,7 @@ def restore_times(deps: list[Deployment], start: datetime, end: datetime) -> lis
     for i, dep in enumerate(ordered):
         if not dep.is_failure or not _in_period(dep, start, end):
             continue
-        fix = next((d for d in ordered[i + 1:] if d.succeeded and not d.is_failure), None)
+        fix = next((d for d in ordered[i + 1 :] if d.succeeded and not d.is_failure), None)
         if fix:
             result.append((fix.deployed_at - dep.deployed_at).total_seconds() / HOUR)
     return result

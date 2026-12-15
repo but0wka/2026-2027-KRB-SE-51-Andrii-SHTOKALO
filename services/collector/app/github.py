@@ -3,7 +3,7 @@
 import logging
 import ssl
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 from prometheus_client import Counter, Gauge
@@ -51,7 +51,7 @@ class GitHubClient:
             RATE_LIMIT_REMAINING.set(self.rate_limit_remaining)
         reset = response.headers.get("X-RateLimit-Reset")
         if reset is not None:
-            self.rate_limit_reset = datetime.fromtimestamp(int(reset), timezone.utc)
+            self.rate_limit_reset = datetime.fromtimestamp(int(reset), UTC)
         return response
 
     def pages(self, first: httpx.Response, key: str | None = None, max_pages: int = 10) -> Iterator[dict]:

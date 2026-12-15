@@ -9,7 +9,7 @@ Failure classification is not done here: the calculator does it.
 import logging
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -23,8 +23,9 @@ from .github import GitHubClient
 log = logging.getLogger(__name__)
 
 REPO_SYNCS = Counter("dora_collector_repo_syncs_total", "Repository sync attempts", ["result"])
-CYCLE_SECONDS = Histogram("dora_collector_cycle_seconds", "Duration of a full collection cycle",
-                          buckets=(1, 5, 15, 30, 60, 120, 300, 600))
+CYCLE_SECONDS = Histogram(
+    "dora_collector_cycle_seconds", "Duration of a full collection cycle", buckets=(1, 5, 15, 30, 60, 120, 300, 600)
+)
 
 
 class SyncError(Exception):
@@ -57,13 +58,14 @@ def run_cycle(pool: ConnectionPool, gh: GitHubClient, settings: Settings, stop: 
             else:
                 log.exception("unexpected error while syncing %s", repo["full_name"])
             with pool.connection() as conn:
-                conn.execute("UPDATE repository SET last_sync_error = %s WHERE id = %s",
-                             (str(exc).splitlines()[0][:500], repo["id"]))
+                conn.execute(
+                    "UPDATE repository SET last_sync_error = %s WHERE id = %s",
+                    (str(exc).splitlines()[0][:500], repo["id"]),
+                )
 
     with pool.connection() as conn:
         conn.execute(
-            "UPDATE collector_state SET last_cycle_finished = now(), "
-            "rate_limit_remaining = %s, rate_limit_reset = %s",
+            "UPDATE collector_state SET last_cycle_finished = now(), rate_limit_remaining = %s, rate_limit_reset = %s",
             (gh.rate_limit_remaining, gh.rate_limit_reset),
         )
     CYCLE_SECONDS.observe(time.monotonic() - started)
@@ -71,7 +73,7 @@ def run_cycle(pool: ConnectionPool, gh: GitHubClient, settings: Settings, stop: 
 
 def sync_repository(conn: Connection, gh: GitHubClient, settings: Settings, repo: dict) -> None:
     name = repo["full_name"]
-    since = datetime.now(timezone.utc) - timedelta(days=settings.history_days)
+    since = datetime.now(UTC) - timedelta(days=settings.history_days)
 
     response = gh.get(f"/repos/{name}")
     if response.status_code == 404:
@@ -89,6 +91,7 @@ def sync_repository(conn: Connection, gh: GitHubClient, settings: Settings, repo
 
 
 # ---------- conditional requests (NFR-05) ----------
+
 
 def _cache_key(path: str, params: dict) -> str:
     return f"{path}?{urlencode(sorted(params.items()))}"
@@ -115,6 +118,7 @@ def _save_etag(conn: Connection, repo_id: int, key: str, response: httpx.Respons
 
 
 # ---------- deployments ----------
+
 
 def _sync_workflow_runs(conn, gh, settings, repo, branch, since) -> None:
     path = f"/repos/{repo['full_name']}/actions/workflows/{quote(repo['deploy_workflow'])}/runs"
@@ -162,13 +166,20 @@ def _sync_releases(conn, gh, settings, repo, since) -> None:
         conn.execute(
             "INSERT INTO deployment (repo_id, source, external_id, sha, tag, deployed_at, conclusion, url) "
             "VALUES (%s, 'release', %s, %s, %s, %s, 'success', %s)",
-            (repo["id"], release["id"], commit.json()["sha"], release["tag_name"],
-             release["published_at"], release["html_url"]),
+            (
+                repo["id"],
+                release["id"],
+                commit.json()["sha"],
+                release["tag_name"],
+                release["published_at"],
+                release["html_url"],
+            ),
         )
     _save_etag(conn, repo["id"], key, response)
 
 
 # ---------- commits of each deployment (lead time, reverts, hotfixes) ----------
+
 
 def _load_commits(conn, gh, settings, repo) -> None:
     name = repo["full_name"]
@@ -209,6 +220,7 @@ def _load_commits(conn, gh, settings, repo) -> None:
 
 
 # ---------- incidents ----------
+
 
 def _sync_incidents(conn, gh, settings, repo, since) -> None:
     path = f"/repos/{repo['full_name']}/issues"

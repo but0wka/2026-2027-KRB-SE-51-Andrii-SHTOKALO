@@ -15,7 +15,8 @@ def main() -> None:
     setup_logging("calculator")
     uvicorn.run(
         "app.main:app",
-        host="0.0.0.0",
+        # inside a container the server must listen on all interfaces
+        host="0.0.0.0",  # noqa: S104
         port=int(os.environ.get("PORT", "8000")),
         log_config=None,
         access_log=False,

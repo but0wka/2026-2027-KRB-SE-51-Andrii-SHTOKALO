@@ -1,0 +1,25 @@
+# Ruff: linter and formatter for all Python services (lab 3, ADR-004).
+# Run locally from the repository root:
+#   ruff check .            # style, bugs, security (SAST) rules
+#   ruff format --check .   # formatting
+target-version = "py312"
+line-length = 120
+
+[lint]
+select = [
+    "E", "W",   # pycodestyle: PEP 8 style
+    "F",        # pyflakes: unused imports and variables, undefined names
+    "I",        # isort: import order
+    "B",        # flake8-bugbear: likely bugs
+    "UP",       # pyupgrade: modern Python 3.12 syntax
+    "C4",       # flake8-comprehensions
+    "SIM",      # flake8-simplify
+    "S",        # flake8-bandit: security checks (SAST)
+]
+
+[lint.per-file-ignores]
+# tests: assert is the normal pytest check, tokens there are fake
+"**/tests/**" = ["S101", "S105", "S106", "S107"]  # asserts and fake tokens
+
+[lint.isort]
+known-first-party = ["app"]  # each service is imported as the "app" package
