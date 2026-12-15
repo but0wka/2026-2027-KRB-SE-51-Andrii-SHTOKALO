@@ -7,7 +7,7 @@ infra/
 ├── terraform/
 │   ├── providers.tf              версії Terraform і провайдерів, backend (закоментований)
 │   ├── variables.tf              параметри з валідацією
-│   ├── main.tf                   RG, VNet, Subnet, NSG, Public IP, NIC, VM, автовимкнення, inventory
+│   ├── main.tf                   RG, VNet, Subnet, NSG, Public IP, NIC, VM, автовимкнення (опційно), inventory
 │   ├── outputs.tf                public_ip, fqdn, ssh_command, app_url, ...
 │   ├── templates/inventory.ini.tftpl
 │   ├── terraform.tfvars.example  шаблон значень (сам terraform.tfvars у .gitignore)
@@ -48,6 +48,8 @@ curl -s https://ifconfig.me                 # ваша публічна IP-ад�
 ```bash
 cd infra/terraform
 cp terraform.tfvars.example terraform.tfvars   # subscription_id, admin_ssh_cidrs = ["<IP>/32"]
+# Azure for Students дозволяє лише polandcentral, italynorth, germanywestcentral,
+# austriaeast, denmarkeast; за замовчуванням denmarkeast (ADR-005)
 terraform init        # завантажує провайдери за .terraform.lock.hcl
 terraform fmt         # форматування
 terraform validate    # перевірка синтаксису і типів
@@ -91,6 +93,13 @@ nc -vz -w 3 <public_ip> 5432   # timed out
 ```bash
 cd infra/terraform
 terraform destroy   # видаляє всі ресурси групи rg-dorameter-lab
+```
+
+Щоб лише зупинити ВМ і не платити за обчислення (диск і IP оплачуються далі, адреса статична):
+
+```bash
+az vm deallocate -g rg-dorameter-lab -n vm-dorameter-lab-app
+az vm start      -g rg-dorameter-lab -n vm-dorameter-lab-app
 ```
 
 ## Перевірки в CI

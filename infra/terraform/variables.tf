@@ -116,9 +116,9 @@ variable "ssh_private_key_path" {
 }
 
 variable "auto_shutdown_time" {
-  description = "Daily VM shutdown time HHMM (Kyiv time) to save credit; null disables it."
+  description = "Daily VM shutdown time HHMM (Kyiv time), e.g. \"2300\". Needs Microsoft.DevTestLab/schedules, which denmarkeast does not offer, so it is off by default (ADR-005)."
   type        = string
-  default     = "2300"
+  default     = null
   nullable    = true
 }
 

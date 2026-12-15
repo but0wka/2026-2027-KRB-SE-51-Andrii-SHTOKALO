@@ -46,7 +46,7 @@
 **Зміна регіону відносно ЛР1.** Перший `terraform apply` у `westeurope` завершився помилкою `403 RequestDisallowedByAzure` («The selected region is currently not accepting new customers»). На підписці Azure for Students діє призначена Microsoft політика Allowed resource deployment regions, яка дозволяє лише `polandcentral`, `italynorth`, `germanywestcentral`, `austriaeast` і `denmarkeast`. Спершу обрано найближчий Poland Central, але там створення ВМ завершилося помилкою `409 SkuNotAvailable`: у регіоні немає вільних потужностей для `Standard_B2s`. За даними `az vm list-skus` розмір `Standard_B2s` без обмежень для підписки доступний лише в Denmark East, тому обрано його: розмір ВМ лишається таким, як у Deployment View. Deployment View (`deployment.mmd`, `workspace.dsl`) оновлено. Регіон є змінною `location`, тому повернення до West Europe на іншій підписці не потребує змін у коді.
 
 
-**Провайдер:** Azure for Students, регіон `denmarkeast` (Копенгаген), розмір `Standard_B2s` (2 vCPU, 4 GiB), образ Ubuntu 24.04 LTS (Gen2, Trusted Launch). Усі значення винесено у змінні Terraform. Щоб заощадити кредит, ВМ щодня вимикається о 23:00 за київським часом (ресурс `azurerm_dev_test_global_vm_shutdown_schedule`), а після демонстрації інфраструктура видаляється командою `terraform destroy`.
+**Провайдер:** Azure for Students, регіон `denmarkeast` (Копенгаген), розмір `Standard_B2s` (2 vCPU, 4 GiB), образ Ubuntu 24.04 LTS (Gen2, Trusted Launch). Усі значення винесено у змінні Terraform. Щоб заощадити кредит, інфраструктура після демонстрації видаляється командою `terraform destroy` і за потреби відтворюється тими самими командами. Щоденне автовимкнення ВМ (ресурс `azurerm_dev_test_global_vm_shutdown_schedule`) описано в коді, але вимкнено за замовчуванням (`auto_shutdown_time = null`): тип ресурсу `Microsoft.DevTestLab/schedules` у Denmark East недоступний (`400 LocationNotAvailableForResourceType`). У регіоні, де він є, автовимкнення вмикається однією змінною.
 
 **Стан:** для лабораторної роботи стан локальний (`infra/terraform/terraform.tfstate`). Файли `*.tfstate`, `*.tfstate.*`, `*.tfvars`, `.terraform/` та згенерований `inventory.ini` додано до `.gitignore`. Файл `.terraform.lock.hcl` комітиться, щоб усі запуски використовували ті самі збірки провайдерів. Для командної роботи передбачено remote backend `azurerm`: окрема група ресурсів `rg-dorameter-tfstate` зі Storage Account і контейнером `tfstate`, автентифікація через Entra ID (`use_azuread_auth`), блокування через lease. Блок backend лежить закоментованим у `providers.tf`, перехід виконується командою `terraform init -migrate-state`.
 
@@ -56,7 +56,7 @@
 
 | Шар | Інструмент | Що робить | Чого не робить |
 |---|---|---|---|
-| Хмарні ресурси | Terraform (`infra/terraform`) | Група ресурсів, VNet і підмережа, NSG, публічна IP-адреса, мережевий інтерфейс, ВМ, розклад вимкнення, генерація `inventory.ini` | Не заходить усередину ОС: жодних `custom_data` і provisioner-ів |
+| Хмарні ресурси | Terraform (`infra/terraform`) | Група ресурсів, VNet і підмережа, NSG, публічна IP-адреса, мережевий інтерфейс, ВМ, розклад вимкнення (де регіон його підтримує), генерація `inventory.ini` | Не заходить усередину ОС: жодних `custom_data` і provisioner-ів |
 | Операційна система | Ansible (`infra/ansible`, ролі `base`, `security`, `docker`, `app_user`) | Оновлення пакетів, часовий пояс, автооновлення безпеки, ufw, fail2ban, посилення `sshd`, Docker Engine і Compose plugin, робочий користувач `dorameter` у групі `docker`, каталоги `/opt/dorameter` | Не створює хмарних ресурсів і не запускає контейнери застосунку |
 | Застосунок | Docker Compose (ЛР2), доставка в ЛР5 | Контейнери з перевірених образів GHCR (`IMAGE_TAG=sha-…`) | Не встановлює системні пакети |
 
@@ -84,4 +84,5 @@
 - Локальний стан не підходить для команди і може бути втрачений разом з ноутбуком; міграція на remote backend описана вище.
 - ВМ має публічну IP-адресу (Trivy AVD-AZU-0076, AVD-AZU-0047 для портів 80/443 свідомо вимкнено коментарями `trivy:ignore` з поясненням). Альтернатива з Azure Bastion або балансувальником коштує більше за весь кредит.
 - Docker публікує порти контейнерів в обхід ufw (власні правила iptables). Тому зовнішнім рубежем лишається NSG, а на сервері (ЛР5) Compose публікуватиме назовні лише порти 80 і 443 проксі.
+- Підмережа посилається на VNet лише за назвою, тож під час перенесення VNet в інший регіон Terraform не помітив, що Azure видалив підмережу разом із нею. Додано `replace_triggered_by`, який перестворює підмережу разом з VNet.
 - Адреса адміністратора зміниться разом з мережею (домашній Wi-Fi, університет): тоді потрібно оновити `admin_ssh_cidrs` і виконати `terraform apply`.

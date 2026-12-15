@@ -35,6 +35,13 @@ resource "azurerm_subnet" "app" {
   resource_group_name  = azurerm_resource_group.main.name
   virtual_network_name = azurerm_virtual_network.main.name
   address_prefixes     = [var.subnet_cidr]
+
+  lifecycle {
+    # The subnet refers to its VNet by name only. When the VNet is recreated
+    # (e.g. in another region) the name stays the same, so without this rule
+    # Terraform would not notice that Azure deleted the subnet with it.
+    replace_triggered_by = [azurerm_virtual_network.main.id]
+  }
 }
 
 # Least privilege: SSH only from the admin addresses, web ports from anywhere,
