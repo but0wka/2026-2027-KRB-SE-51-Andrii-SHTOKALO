@@ -1,0 +1,179 @@
+# DORA Meter: observability stack (lab 5, ADR-006). Added on top of the
+# application stack:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+#   metrics  Prometheus pulls /metrics every 15 s from the services, Node Exporter
+#            (host: CPU, RAM, disk, network) and cAdvisor (every container)
+#   logs     Alloy reads the stdout of the containers through the Docker API and
+#            pushes it to Loki; Docker itself rotates the files (10 MB x 3)
+#   view     Grafana: datasources, dashboard and alert rules are provisioned
+#            from monitoring/grafana, so nothing is configured by hand
+#
+# Grafana is published through the reverse proxy at /grafana (own login).
+# Prometheus listens on 127.0.0.1:9090 of the server only (SSH tunnel).
+# Images are pinned to exact versions, never "latest" (ADR-004).
+
+x-monitoring: &monitoring
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # The application containers join the monitoring network so that Prometheus
+  # can scrape them (Deployment View, lab 1). Their other networks stay as they are.
+  web:
+    networks: [frontend, backend, monitoring]
+  collector:
+    networks: [backend, egress, monitoring]
+  calculator:
+    networks: [backend, monitoring]
+
+  prometheus:
+    <<: *monitoring
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB    # the VM disk is 30 GB
+      - --web.enable-lifecycle               # POST /-/reload after a config change
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"                # never public: ssh -L 9090:127.0.0.1:9090
+    networks: [monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 512M }
+
+  node-exporter:
+    <<: *monitoring
+    image: prom/node-exporter:v1.13.1
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($|/)
+    pid: host                                # sees the processes of the host, not of the container
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - /:/host:ro,rslave
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits: { cpus: "0.2", memory: 64M }
+
+  cadvisor:
+    <<: *monitoring
+    image: ghcr.io/google/cadvisor:v0.61.1
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s          # match the scrape interval, save CPU
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
+      - --disable_metrics=advtcp,cpu_topology,cpuset,hugetlb,memory_numa,percpu,process,referenced_memory,resctrl,sched,tcp,udp
+    privileged: true                         # reads cgroups of every container (documented requirement)
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits: { cpus: "0.3", memory: 256M }
+
+  loki:
+    <<: *monitoring
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 384M }
+
+  alloy:
+    <<: *monitoring
+    image: grafana/alloy:v1.23.0
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Read-only socket: Alloy lists the containers and reads their logs.
+      # Trade-off: access to the Docker API, see ADR-006.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    networks: [monitoring]
+    depends_on: [loki]
+    deploy:
+      resources:
+        limits: { cpus: "0.3", memory: 256M }
+
+  grafana:
+    <<: *monitoring
+    image: grafana/grafana:13.4.0
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:8080/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SECURITY_COOKIE_SECURE: ${GRAFANA_COOKIE_SECURE:-false}
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/dorameter-overview.json
+      GF_LOG_MODE: console
+      GF_LOG_CONSOLE_FORMAT: json
+      # Contact point of the alert rules (provisioning/alerting/contact-points.yml)
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-000000:local-placeholder}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-0}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [frontend, monitoring]         # frontend: the proxy and the Telegram Bot API
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/grafana/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 384M }
+
+networks:
+  monitoring: {}
+
+volumes:
+  prometheus-data: {}
+  loki-data: {}
+  alloy-data: {}
+  grafana-data: {}

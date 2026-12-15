@@ -15,7 +15,7 @@ def client():
 def test_health_reports_unreachable_database(client):
     response = client.get("/health")
     assert response.status_code == 503
-    assert response.json() == {"status": "fail", "database": "unreachable"}
+    assert response.json() == {"status": "fail", "database": "unreachable", "version": "dev"}
 
 
 def test_metrics_are_exposed_in_prometheus_format(client):
@@ -23,6 +23,15 @@ def test_metrics_are_exposed_in_prometheus_format(client):
     response = client.get("/metrics")
     assert response.status_code == 200
     assert 'http_requests_total{method="GET",route="/health",status="503"}' in response.text
+
+
+def test_metrics_expose_release_and_slo_latency_bucket(client):
+    client.get("/health")
+    text = client.get("/metrics").text
+    # the CD smoke test and the Grafana dashboard read the running release from here
+    assert 'dorameter_build_info{version="dev"} 1.0' in text
+    # NFR-01: p95 <= 300 ms, so 0.3 s must be a bucket boundary
+    assert 'http_request_duration_seconds_bucket{le="0.3",method="GET",route="/health"}' in text
 
 
 @pytest.mark.parametrize("full_name", ["not-a-repo", "acme/shop; DROP TABLE repository", "../etc/passwd"])

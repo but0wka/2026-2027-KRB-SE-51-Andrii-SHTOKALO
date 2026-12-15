@@ -1,0 +1,16 @@
+# Text of the Telegram notification. "$$" is a literal "$" in provisioning
+# files (a single "$" would be read as an environment variable).
+apiVersion: 1
+
+templates:
+  - orgId: 1
+    name: dorameter
+    template: |
+      {{ define "dorameter.telegram" }}{{ range .Alerts }}{{ if eq .Status "firing" }}🔴 ТРИВОГА{{ else }}✅ ВІДНОВЛЕНО{{ end }}: {{ .Labels.alertname }}
+      {{ .Annotations.summary }}
+      {{ if .Annotations.description }}{{ .Annotations.description }}
+      {{ end }}Початок: {{ .StartsAt.Local.Format "02.01.2006 15:04:05" }}{{ if eq .Status "resolved" }}
+      Кінець: {{ .EndsAt.Local.Format "02.01.2006 15:04:05" }}{{ end }}
+      Сервер: DORA Meter (Azure, Denmark East)
+
+      {{ end }}{{ end }}

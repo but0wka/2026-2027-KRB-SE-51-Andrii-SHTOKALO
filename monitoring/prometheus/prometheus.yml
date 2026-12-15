@@ -1,0 +1,58 @@
+# Prometheus (lab 5, ADR-006). Pull model: every 15 s Prometheus itself asks
+# each target for GET /metrics. Targets are containers of the same Compose
+# project, so they are found by their service names in the Docker network.
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    system: dorameter
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  # The monitoring system watches itself too
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # USE metrics of the host: CPU, memory, disks, network, load average
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Resource usage of every container (cgroups)
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    metric_relabel_configs:
+      # Keep only the metrics the dashboard uses: cAdvisor exposes hundreds
+      - source_labels: [__name__]
+        regex: container_(cpu_usage_seconds_total|memory_working_set_bytes|memory_usage_bytes|spec_memory_limit_bytes|network_(receive|transmit)_bytes_total|fs_(reads|writes)_bytes_total|last_seen|start_time_seconds|oom_events_total)|machine_.*
+        action: keep
+
+  # Application services: RED metrics of the web service, DORA snapshot
+  # gauges, collector and calculator job metrics (NFR-08)
+  - job_name: web
+    static_configs:
+      - targets: ["web:8000"]
+  - job_name: collector
+    static_configs:
+      - targets: ["collector:8000"]
+  - job_name: calculator
+    static_configs:
+      - targets: ["calculator:8000"]
+
+  # Observability components
+  - job_name: grafana
+    metrics_path: /grafana/metrics
+    static_configs:
+      - targets: ["grafana:3000"]
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]

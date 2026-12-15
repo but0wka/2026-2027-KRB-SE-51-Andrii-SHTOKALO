@@ -1,0 +1,211 @@
+# Alert rules (lab 5, ADR-006), evaluated by Grafana every 10-30 s on top of
+# Prometheus data. "for" is how long the condition must hold before the alert
+# fires: short blips do not wake anybody up (alert fatigue).
+#   ServiceDown        critical  a service does not answer /metrics for 30 s
+#   HighErrorRate      warning   > 5 % of responses are 5xx for 2 min
+#   LatencySLOBreach   warning   p95 latency > 300 ms for 5 min (NFR-01)
+#   HostHighCPU        warning   CPU > 85 % for 2 min
+#   HostDiskAlmostFull warning   disk > 85 % for 5 min
+# "$$" is a literal "$" in provisioning files.
+apiVersion: 1
+groups:
+- orgId: 1
+  name: availability
+  folder: DORA Meter
+  interval: 10s
+  rules:
+  - uid: dorameter-service-down
+    title: ServiceDown
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: up{job=~"web|collector|calculator"}
+        instant: true
+        range: false
+        intervalMs: 15000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+    noDataState: OK
+    execErrState: Error
+    for: 30s
+    labels:
+      severity: critical
+      system: dorameter
+    annotations:
+      summary: Сервіс {{ $$labels.job }} не відповідає Prometheus
+      description: 'Prometheus не може отримати /metrics від {{ $$labels.instance }} понад 30 с: контейнер зупинений, перезапускається або завис. NFR-08: падіння виявляється не пізніше ніж за 2 хв.'
+    isPaused: false
+- orgId: 1
+  name: slo
+  folder: DORA Meter
+  interval: 30s
+  rules:
+  - uid: dorameter-http-5xx
+    title: HighErrorRate
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sli:http_errors:ratio_rate5m
+        instant: true
+        range: false
+        intervalMs: 15000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.05
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severity: warning
+      system: dorameter
+    annotations:
+      summary: Частка відповідей 5xx вебзастосунку понад 5 %
+      description: 'Поточна частка помилок {{ humanizePercentage $$values.A.Value }} за 5 хв. SLO (NFR-01): менше 1 %.'
+    isPaused: false
+  - uid: dorameter-latency-p95
+    title: LatencySLOBreach
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: sli:http_latency_seconds:p95_5m
+        instant: true
+        range: false
+        intervalMs: 15000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.3
+    noDataState: OK
+    execErrState: Error
+    for: 5m
+    labels:
+      severity: warning
+      system: dorameter
+    annotations:
+      summary: p95 часу відповіді понад 300 мс
+      description: 'p95 = {{ humanizeDuration $$values.A.Value }} протягом 5 хв. SLO (NFR-01): не більше 300 мс.'
+    isPaused: false
+- orgId: 1
+  name: host
+  folder: DORA Meter
+  interval: 30s
+  rules:
+  - uid: dorameter-host-cpu
+    title: HostHighCPU
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: 100 * (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[1m])))
+        instant: true
+        range: false
+        intervalMs: 15000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 85
+    noDataState: OK
+    execErrState: Error
+    for: 2m
+    labels:
+      severity: warning
+      system: dorameter
+    annotations:
+      summary: Завантаження CPU сервера понад 85 %
+      description: CPU = {{ humanize $$values.A.Value }} % протягом 2 хв.
+    isPaused: false
+  - uid: dorameter-host-disk
+    title: HostDiskAlmostFull
+    condition: C
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 300
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        expr: 100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
+        instant: true
+        range: false
+        intervalMs: 15000
+        maxDataPoints: 43200
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 85
+    noDataState: OK
+    execErrState: Error
+    for: 5m
+    labels:
+      severity: warning
+      system: dorameter
+    annotations:
+      summary: Диск сервера заповнений понад 85 %
+      description: Зайнято {{ humanize $$values.A.Value }} % кореневої файлової системи.
+    isPaused: false
