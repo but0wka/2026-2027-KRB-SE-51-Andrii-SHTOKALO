@@ -9,6 +9,11 @@
 
 data "azurerm_client_config" "current" {}
 
+locals {
+  github_owner     = split("/", var.github_repository)[0]
+  github_repo_name = split("/", var.github_repository)[1]
+}
+
 resource "azurerm_user_assigned_identity" "github_deploy" {
   name                = "id-${local.name}-github-deploy"
   location            = azurerm_resource_group.main.location
@@ -23,7 +28,7 @@ resource "azurerm_federated_identity_credential" "github_environment" {
   user_assigned_identity_id = azurerm_user_assigned_identity.github_deploy.id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.github_repository}:environment:${var.github_environment}"
+  subject                   = "repo:${local.github_owner}@${var.github_owner_id}/${local.github_repo_name}@${var.github_repository_id}:environment:${var.github_environment}"
 }
 
 # Least privilege: a custom role with the NSG rule operations only, instead of
