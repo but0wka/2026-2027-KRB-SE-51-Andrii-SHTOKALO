@@ -1,0 +1,16 @@
+# Where Grafana sends alert notifications (lab 5): a Telegram bot. The token
+# and the chat ID come from the environment of the Grafana container (.env on
+# the server, written by Ansible from Ansible Vault); they are never in Git.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: telegram
+    receivers:
+      - uid: telegram-admin
+        type: telegram
+        settings:
+          bottoken: ${TELEGRAM_BOT_TOKEN}
+          chatid: ${TELEGRAM_CHAT_ID}
+          message: '{{ template "dorameter.telegram" . }}'
+        disableResolveMessage: false

@@ -2,7 +2,8 @@
 #
 # Quality gates run in parallel; the image is built only when all of them pass
 # (Fail Fast). On pull requests images are built and scanned but not published.
-# On push to main they are published to GHCR with an immutable sha-<short> tag.
+# On push to main they are published to GHCR with an immutable sha-<short> tag,
+# and the CD workflow (deploy.yml, lab 5) delivers them to the server.
 # A git tag (lab3, v1.2.3) does not rebuild anything: the already tested image
 # of that commit gets one more tag (Build Once, Deploy Anywhere).
 
@@ -29,6 +30,7 @@ env:
   PYTHON_VERSION: "3.12"
   RUFF_VERSION: "0.17.7"
   HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.16.1
+  PROMETHEUS_IMAGE: prom/prometheus:v3.17.0
   TRIVY_VERSION: v0.77.0
   TERRAFORM_VERSION: "1.17.3"
   ANSIBLE_LINT_VERSION: "26.11.1"
@@ -68,10 +70,23 @@ jobs:
             docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold info - < "$f"
             echo "::endgroup::"
           done
-      - name: docker compose config
+      - name: docker compose config (local, monitoring and server variants)
         env:
           POSTGRES_PASSWORD: ci-only-placeholder
-        run: docker compose config --quiet
+          GRAFANA_ADMIN_PASSWORD: ci-only-placeholder
+          SITE_ADDRESS: ci.example.org
+          IMAGE_TAG: sha-0000000
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.monitoring.yml config --quiet
+      # Monitoring configuration is code too (lab 5): a typo in a PromQL rule
+      # would otherwise be found only on the server.
+      - name: promtool check config and rules
+        run: >-
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro"
+          --entrypoint promtool "$PROMETHEUS_IMAGE"
+          check config /etc/prometheus/prometheus.yml
 
   test:
     name: Test (${{ matrix.service }})
@@ -137,7 +152,9 @@ jobs:
           ansible-galaxy collection install -r requirements.yml
       - name: ansible-playbook --syntax-check
         working-directory: infra/ansible
-        run: ansible-playbook -i inventory.ini.example --syntax-check site.yml
+        run: |
+          ansible-playbook -i inventory.ini.example --syntax-check site.yml
+          ansible-playbook -i inventory.ini.example --syntax-check deploy.yml
       - name: ansible-lint (production profile)
         working-directory: infra/ansible
         run: ansible-lint

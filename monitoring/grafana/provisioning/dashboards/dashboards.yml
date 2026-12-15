@@ -1,0 +1,11 @@
+# Dashboards are loaded from JSON files of the repository (lab 5).
+apiVersion: 1
+
+providers:
+  - name: dorameter
+    folder: DORA Meter
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

@@ -1,9 +1,16 @@
 # Reverse proxy in front of the web service (C4 container "Reverse Proxy").
-# Locally it serves plain HTTP on :8080. In production (lab 4) SITE_ADDRESS
-# becomes a domain name and Caddy obtains a TLS certificate automatically.
+# Locally it serves plain HTTP on :8080. On the server (lab 5) SITE_ADDRESS is
+# the DNS name of the VM, so Caddy listens on 80 and 443, obtains a TLS
+# certificate automatically and redirects HTTP to HTTPS.
 {
 	admin off
 	persist_config off
+}
+
+# Liveness of the proxy itself for the Docker healthcheck. The port is not
+# published, so the endpoint is reachable only from inside the container.
+http://:8081 {
+	respond /healthz 200
 }
 
 {$SITE_ADDRESS::8080} {
@@ -16,11 +23,30 @@
 		-Server
 	}
 
-	# Liveness of the proxy itself (Docker healthcheck)
-	respond /healthz 200
+	# "handle" blocks are mutually exclusive and Caddy runs them before a bare
+	# "respond", so every route is a handle block. Caddy sorts blocks with
+	# a single path matcher longest path first, so /grafana/metrics is
+	# matched before /grafana*.
+	handle /healthz {
+		respond 200
+	}
 
-	# Operational endpoints of the web service are not published to users
-	respond /metrics 404
+	# Operational endpoints are not published to users: Prometheus scrapes
+	# them inside the Docker network.
+	handle /metrics* {
+		respond 404
+	}
+	handle /grafana/metrics* {
+		respond 404
+	}
 
-	reverse_proxy web:8000
+	# Grafana (lab 5): dashboards and alerting behind its own login,
+	# served from a sub-path so one domain and one certificate are enough.
+	handle /grafana* {
+		reverse_proxy grafana:3000
+	}
+
+	handle {
+		reverse_proxy web:8000
+	}
 }

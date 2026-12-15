@@ -1,0 +1,42 @@
+flowchart LR
+    subgraph vm["Azure VM: Docker Compose project dorameter"]
+        direction LR
+        subgraph app["Application"]
+            direction TB
+            web["<b>web</b><br/>/metrics: RED,<br/>build info, DORA gauges"]
+            col["<b>collector</b><br/>/metrics: GitHub API,<br/>sync results"]
+            calc["<b>calculator</b><br/>/metrics: runs,<br/>last success"]
+        end
+        subgraph exp["Exporters"]
+            direction TB
+            node["<b>Node Exporter</b><br/>host: CPU, RAM,<br/>disk, network"]
+            cadv["<b>cAdvisor</b><br/>cgroups of<br/>every container"]
+        end
+        prom[("<b>Prometheus</b><br/>scrape every 15 s,<br/>SLI recording rules")]
+        alloy["<b>Grafana Alloy</b><br/>container stdout<br/>via Docker API"]
+        loki[("<b>Loki</b><br/>logs, 7 days")]
+        graf["<b>Grafana</b><br/>dashboard,<br/>alert rules"]
+        caddy["<b>Caddy</b><br/>HTTPS /grafana"]
+    end
+
+    tg["<b>Telegram</b><br/>Bot API"]
+    admin(["<b>Administrator</b>"])
+
+    prom -->|"pull /metrics"| web & col & calc & node & cadv
+    alloy -->|"push"| loki
+    graf -->|"PromQL"| prom
+    graf -->|"LogQL"| loki
+    graf -->|"alert notification"| tg
+    admin -->|"HTTPS :443"| caddy --> graf
+    admin -.->|"SSH tunnel :9090"| prom
+    tg -.-> admin
+
+    classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    class web,col,calc,node,cadv,prom,alloy,loki,graf,caddy cont
+    class tg ext
+    class admin person
+    style vm fill:#f4f4f4,stroke:#444,color:#000
+    style app fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+    style exp fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000

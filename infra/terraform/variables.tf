@@ -127,3 +127,20 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "github_repository" {
+  description = "GitHub repository (owner/name, exact case) whose CD job may log in to Azure through OIDC (lab 5)."
+  type        = string
+  default     = "but0wka/2026-2027-KRB-SE-51-Andrii-SHTOKALO"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
+    error_message = "github_repository must look like owner/name."
+  }
+}
+
+variable "github_environment" {
+  description = "GitHub environment of the CD job; only jobs in it get an Azure token."
+  type        = string
+  default     = "production"
+}

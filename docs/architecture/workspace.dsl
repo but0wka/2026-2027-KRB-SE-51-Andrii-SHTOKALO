@@ -14,7 +14,7 @@ workspace "DORA Meter" "Tool for automated measurement of DORA metrics" {
             calculator = container "Calculator" "Applies ADR-001 rules, computes metrics per period" "Python 3.12, APScheduler"
             db = container "Database" "Repositories, rules, deployments, commits, metric snapshots" "PostgreSQL 16" "Database"
             prometheus = container "Prometheus" "Collects technical and DORA metrics" "Prometheus 3"
-            grafana = container "Grafana" "Dashboards and alert rule" "Grafana 12"
+            grafana = container "Grafana" "Dashboards and alert rules" "Grafana 13"
         }
 
         lead -> proxy "Views metrics, compares repositories" "HTTPS :443"

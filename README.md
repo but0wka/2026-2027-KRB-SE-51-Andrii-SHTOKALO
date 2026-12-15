@@ -14,7 +14,7 @@
 | 2 | Контейнеризація: Dockerfile, Docker Compose, ADR-003 | `lab2` |
 | 3 | CI: ruff, hadolint, pytest, Trivy, образи в GHCR, ADR-004 | `lab3` |
 | 4 | IaC: Terraform (Azure VNet, NSG, VM), Ansible (Docker, ufw, fail2ban), ADR-005 | `lab4` |
-| 5 | CD + моніторинг | — |
+| 5 | CD (OIDC, Ansible, smoke-тест, відкат), Prometheus, Grafana, Loki, алерти в Telegram, k6, ADR-006 | `lab5` |
 
 ## Запуск локального середовища
 
@@ -119,6 +119,20 @@ cd ../ansible && ansible-playbook site.yml
 
 Покрокове розгортання з нуля: [infra/README.md](infra/README.md). Рішення: [ADR-005](docs/architecture/adr/ADR-005-iac-provider-state-and-responsibilities.md). Схема: [iac-flow.mmd](docs/architecture/diagrams/iac-flow.mmd).
 
+## Безперервне розгортання і моніторинг (ЛР5)
+
+Після зеленого CI на `main` workflow [CD](.github/workflows/deploy.yml) входить в Azure через OIDC (без збережених паролів), на час деплою відкриває SSH у NSG лише для IP раннера і запускає [`ansible-playbook deploy.yml`](infra/ansible/deploy.yml). Плейбук виконує `docker compose pull` і `up --wait`, потім smoke-тест через HTTPS (`/health` → 200 і потрібна версія). Якщо реліз невдалий, вмикається попередній. Паролі застосунку зберігаються в Ansible Vault, а не в CI. Схема: [cd-pipeline.mmd](docs/architecture/diagrams/cd-pipeline.mmd).
+
+| Що | Де |
+|---|---|
+| Застосунок | https://dorameter-lab.denmarkeast.cloudapp.azure.com |
+| Grafana (дашборд «DORA Meter: service overview», 5 правил алертів, Telegram) | https://dorameter-lab.denmarkeast.cloudapp.azure.com/grafana/ |
+| Prometheus (9 цілей) | `ssh -i ~/.ssh/dorameter_azure -L 9090:127.0.0.1:9090 azureuser@<ip>`, далі http://localhost:9090/targets |
+| Навантажувальний тест (NFR-01) | Actions → Load test → Run workflow ([k6-dashboard.js](loadtest/k6-dashboard.js)) |
+| Ручний відкат | Actions → CD → Run workflow, тег попереднього релізу |
+
+Локально з моніторингом: `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d`, Grafana: http://localhost:8080/grafana/. Рішення: [ADR-006](docs/architecture/adr/ADR-006-deployment-strategy-and-observability.md), схема збору телеметрії: [observability.mmd](docs/architecture/diagrams/observability.mmd), інструкція для сервера: [infra/README.md](infra/README.md#лр5-деплой-і-моніторинг).
+
 ## Мережі Docker Compose (ADR-003)
 
 ```mermaid
@@ -196,7 +210,7 @@ flowchart TB
         calc["<b>Calculator</b><br/>[Container: Python 3.12, APScheduler]<br/>Applies ADR-001 rules,<br/>computes metrics per period"]
         db[("<b>Database</b><br/>[Container: PostgreSQL 16]<br/>Repositories, rules, deployments,<br/>commits, metric snapshots")]
         prom["<b>Prometheus</b><br/>[Container: Prometheus 3]<br/>Collects technical<br/>and DORA metrics"]
-        graf["<b>Grafana</b><br/>[Container: Grafana 12]<br/>Dashboards and<br/>alert rule"]
+        graf["<b>Grafana</b><br/>[Container: Grafana 13]<br/>Dashboards and<br/>alert rules"]
     end
 
     gh["<b>GitHub</b><br/>[External System]<br/>REST API, OAuth 2.0"]

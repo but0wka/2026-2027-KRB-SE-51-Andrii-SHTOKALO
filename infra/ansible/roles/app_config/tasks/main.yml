@@ -1,0 +1,44 @@
+---
+# Settings and secrets of the stack on the server (lab 5, ADR-006). The CD
+# pipeline never sees these secrets: it only changes the image tag.
+
+- name: Load the secrets from Ansible Vault
+  ansible.builtin.include_vars:
+    file: "{{ app_config_vault_file }}"
+  no_log: true
+
+- name: Check that every secret is set
+  ansible.builtin.assert:
+    that:
+      - vault_postgres_password | length >= 16
+      - vault_grafana_admin_password | length >= 16
+      - vault_telegram_bot_token | length > 0
+      - vault_telegram_chat_id | string | length > 0
+    fail_msg: A secret in {{ app_config_vault_file }} is missing or too short
+    quiet: true
+  no_log: true
+
+- name: Write the environment file of the stack (only the owner can read it)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ app_user_dir }}/.env"
+    owner: "{{ app_user_name }}"
+    group: "{{ app_user_name }}"
+    mode: "0600"
+  no_log: true
+
+- name: Create the directory for persistent data of the containers
+  ansible.builtin.file:
+    path: "{{ app_user_dir }}/data"
+    state: directory
+    owner: "{{ app_user_name }}"
+    group: "{{ app_user_name }}"
+    mode: "0755"
+
+- name: Create the directory for TLS certificates of Caddy (container user)
+  ansible.builtin.file:
+    path: "{{ app_user_dir }}/data/caddy"
+    state: directory
+    owner: "{{ app_config_caddy_uid }}"
+    group: "{{ app_config_caddy_uid }}"
+    mode: "0700"

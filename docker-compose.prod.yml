@@ -1,0 +1,38 @@
+# DORA Meter: server overrides (lab 5, ADR-006). Used by the CD pipeline
+# (infra/ansible/deploy.yml) together with the other two files:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#                  -f docker-compose.monitoring.yml --env-file .env --env-file release.env up -d
+#
+# .env holds the settings and secrets (written by Ansible from Ansible Vault),
+# release.env holds only IMAGE_TAG (written by the CD pipeline).
+
+services:
+  # Only images that passed CI and Trivy are run, the server never builds.
+  collector:
+    build: !reset null
+    pull_policy: missing
+  calculator:
+    build: !reset null
+    pull_policy: missing
+  web:
+    build: !reset null
+    pull_policy: missing
+
+  proxy:
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS (DNS name of the VM) in .env}
+    # HTTPS for users and HTTP for the redirect and the ACME challenge.
+    # The only published ports of the server (NSG and ufw allow 80 and 443).
+    ports: !override
+      - "80:80"
+      - "443:443"
+    # Caddy runs as an unprivileged user without capabilities, so it may bind
+    # 80 and 443 only because ports below 1024 are not privileged in its namespace.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    # TLS certificates must survive container recreation, otherwise every
+    # deployment would request a new one and hit the Let's Encrypt rate limits.
+    tmpfs: !override
+      - /config:uid=10002,gid=10002
+    volumes:
+      - ./data/caddy:/data

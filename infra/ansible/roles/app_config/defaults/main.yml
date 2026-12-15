@@ -1,0 +1,18 @@
+---
+# Encrypted secrets of the stack (Ansible Vault). Decrypted only on the
+# admin machine: ansible-playbook site.yml --vault-password-file <file>
+app_config_vault_file: "{{ playbook_dir }}/vault/secrets.yml"
+# UID of the unprivileged user of the Caddy container (docker-compose.yml)
+app_config_caddy_uid: 10002
+# Non-secret settings written to .env next to the secrets
+app_config_settings:
+  POSTGRES_DB: dorameter
+  POSTGRES_USER: dorameter
+  COLLECT_INTERVAL_MINUTES: 10
+  HISTORY_DAYS: 90
+  CALC_INTERVAL_SECONDS: 60
+  FAILURE_WINDOW_DAYS: 7
+  METRIC_PERIODS_DAYS: "7,30,90"
+  LOG_LEVEL: INFO
+  GRAFANA_ADMIN_USER: admin
+  GRAFANA_COOKIE_SECURE: "true"

@@ -1,0 +1,170 @@
+# DORA Meter: continuous deployment (lab 5, ADR-006).
+#
+# Runs after the CI workflow has finished successfully for a push to main:
+# CI built, scanned and published the images with the tag sha-<commit>, this
+# workflow delivers exactly those images to the Azure VM (Continuous
+# Deployment: no manual step between a merge and production).
+#
+#   1. log in to Azure with OIDC (short-lived token, no stored Azure secret)
+#   2. open SSH in the NSG for the address of this runner only
+#   3. ansible-playbook deploy.yml: copy the stack files, docker compose pull
+#      and up --wait, smoke test over public HTTPS, rollback on failure
+#   4. close SSH again, whatever happened
+#
+# Every run of this workflow is one deployment for DORA Meter itself
+# (ADR-001, mode "workflow", deploy.yml): a red run is a failed change.
+# Manual run (Actions > CD > Run workflow) with an older tag is a rollback.
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy, e.g. sha-1a2b3c4 or lab5 (rollback or redeploy)"
+        required: true
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer one waits instead of interrupting.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+  ANSIBLE_CORE_VERSION: "2.22.1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  NSG_RULE: AllowSshFromGitHubRunner
+  APP_SUBNET: 10.10.1.0/24
+
+jobs:
+  deploy:
+    name: Deploy to Azure VM
+    # Only successful CI runs of pushes to main (not pull requests)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Secrets and variables live in the protected environment "production",
+    # which accepts jobs from the protected branch main only. Azure trusts
+    # OIDC tokens of this environment only (infra/terraform/cd.tf).
+    environment:
+      name: production
+      url: https://${{ vars.APP_DOMAIN }}
+    permissions:
+      contents: read
+      id-token: write # OIDC token for Azure
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Release tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          tag="${INPUT_TAG:-sha-${HEAD_SHA::7}}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### Release $tag" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Ansible
+        run: |
+          pip install "ansible-core==${ANSIBLE_CORE_VERSION}"
+          ansible-galaxy collection install -r infra/ansible/requirements.yml
+
+      - name: Log in to Azure (OIDC, no stored secret)
+        env:
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          token=$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -r .value)
+          echo "::add-mask::$token"
+          az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
+            --federated-token "$token" --allow-no-subscriptions --output none
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+
+      - name: Open SSH for this runner only
+        id: nsg
+        env:
+          RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+          NSG: ${{ vars.AZURE_NSG_NAME }}
+        run: |
+          ip=$(curl -fsS https://api.ipify.org)
+          az network nsg rule create --resource-group "$RG" --nsg-name "$NSG" --name "$NSG_RULE" \
+            --priority 120 --direction Inbound --access Allow --protocol Tcp \
+            --source-address-prefixes "$ip/32" --source-port-ranges '*' \
+            --destination-address-prefixes "$APP_SUBNET" --destination-port-ranges 22 \
+            --description "Temporary: GitHub Actions run ${GITHUB_RUN_ID}" --output none
+          echo "SSH opened for $ip/32 (rule $NSG_RULE)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy key and pinned host key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/dorameter_deploy
+          chmod 600 ~/.ssh/dorameter_deploy
+          # The host key is known in advance: a different server is refused
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Wait until the NSG rule is active
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          for attempt in $(seq 1 24); do
+            nc -z -w 5 "$HOST" 22 && exit 0
+            sleep 5
+          done
+          echo "::error::SSH port of $HOST is not reachable"
+          exit 1
+
+      - name: Deploy with Ansible (pull, up --wait, smoke test, rollback)
+        working-directory: infra/ansible
+        env:
+          HOST: ${{ vars.DEPLOY_HOST }}
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          ANSIBLE_FORCE_COLOR: "1"
+        run: |
+          printf '[webservers]\ndorameter-app ansible_host=%s\n' "$HOST" > inventory.ini
+          ansible-playbook deploy.yml -e "image_tag=$TAG" -e "app_domain=$APP_DOMAIN"
+
+      - name: "Smoke test from outside: HTTP 200 OK and the new version"
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          health=$(curl -fsS --retry 5 --retry-delay 3 "https://$APP_DOMAIN/health")
+          echo "$health"
+          test "$(echo "$health" | jq -r .version)" = "$TAG"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$APP_DOMAIN/")
+          test "$code" = 200
+          {
+            echo "Smoke test: \`GET https://$APP_DOMAIN/\` → $code, \`/health\` → \`$health\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Close SSH again
+        if: always() && steps.nsg.outcome != 'skipped'
+        env:
+          RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+          NSG: ${{ vars.AZURE_NSG_NAME }}
+        run: |
+          az network nsg rule delete --resource-group "$RG" --nsg-name "$NSG" --name "$NSG_RULE" --output none
+          rm -f ~/.ssh/dorameter_deploy
+          echo "SSH rule $NSG_RULE removed" >> "$GITHUB_STEP_SUMMARY"

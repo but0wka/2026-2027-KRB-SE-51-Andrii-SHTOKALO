@@ -1,0 +1,36 @@
+# Service level indicators of the web service (lab 5). Recording rules
+# precompute them every 15 s, so the dashboard and the alert rules read one
+# short series instead of recalculating histograms. Requests of Prometheus
+# itself (/metrics) and of the Docker healthcheck (/health) are excluded:
+# they are not user traffic.
+
+groups:
+  - name: dorameter-sli
+    rules:
+      # Rate: requests per second (RED)
+      - record: sli:http_requests:rate5m
+        expr: sum(rate(http_requests_total{job="web",route!~"/health|/metrics"}[5m]))
+
+      # Errors: share of 5xx responses (RED); NFR-01: below 1 %
+      - record: sli:http_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_requests_total{job="web",route!~"/health|/metrics",status=~"5.."}[5m]))
+          /
+          sum(rate(http_requests_total{job="web",route!~"/health|/metrics"}[5m]))
+
+      # Duration: 95th percentile of the response time (RED); NFR-01: <= 300 ms
+      - record: sli:http_latency_seconds:p95_5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="web",route!~"/health|/metrics"}[5m])))
+
+      # Share of requests answered within the 300 ms SLO (exact: 0.3 is a bucket)
+      - record: sli:http_fast_requests:ratio_rate5m
+        expr: |
+          sum(rate(http_request_duration_seconds_bucket{job="web",route!~"/health|/metrics",le="0.3"}[5m]))
+          /
+          sum(rate(http_request_duration_seconds_count{job="web",route!~"/health|/metrics"}[5m]))
+
+      # Availability of the web interface as Prometheus sees it (NFR-04: >= 99 %)
+      - record: sli:web_up:avg_over_time1h
+        expr: avg_over_time(up{job="web"}[1h])

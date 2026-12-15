@@ -8,6 +8,7 @@ several replicas can run behind the reverse proxy (NFR-03).
 import csv
 import io
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -17,7 +18,7 @@ from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, Counter, Gauge, Histogram, generate_latest
 from prometheus_client.core import GaugeMetricFamily
 
 from .db import make_pool, ping
@@ -29,11 +30,22 @@ PERIODS = (7, 30, 90)
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_.-]+\.ya?ml$")
 
+# Image tag of the running release (sha-<commit> or labN), set by Compose from
+# IMAGE_TAG; the CD smoke test compares it with the tag it has just deployed.
+VERSION = os.environ.get("APP_VERSION", "dev")
+
 pool = make_pool(max_size=8)
 templates = Jinja2Templates(directory=BASE / "templates")
 
+# RED metrics (Rate, Errors, Duration). The 0.3 s bucket matches the latency
+# SLO of NFR-01, so the share of requests faster than 300 ms is exact.
+LATENCY_BUCKETS = (0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0, 2.5, 5.0, 10.0)
 HTTP_REQUESTS = Counter("http_requests_total", "HTTP requests", ["method", "route", "status"])
-HTTP_LATENCY = Histogram("http_request_duration_seconds", "HTTP request latency", ["method", "route"])
+HTTP_LATENCY = Histogram(
+    "http_request_duration_seconds", "HTTP request latency", ["method", "route"], buckets=LATENCY_BUCKETS
+)
+BUILD_INFO = Gauge("dorameter_build_info", "Running release of the web service", ["version"])
+BUILD_INFO.labels(VERSION).set(1)
 
 
 class SnapshotCollector:
@@ -244,8 +256,8 @@ def api_repos(days: int = 30):
 @app.get("/health")
 def health():
     if not ping(pool):
-        return JSONResponse({"status": "fail", "database": "unreachable"}, status_code=503)
-    return {"status": "ok"}
+        return JSONResponse({"status": "fail", "database": "unreachable", "version": VERSION}, status_code=503)
+    return {"status": "ok", "version": VERSION}
 
 
 @app.get("/metrics")

@@ -210,5 +210,6 @@ resource "local_file" "ansible_inventory" {
     admin_username   = var.admin_username
     private_key_path = var.ssh_private_key_path
     environment      = var.environment
+    app_domain       = azurerm_public_ip.app.fqdn
   })
 }

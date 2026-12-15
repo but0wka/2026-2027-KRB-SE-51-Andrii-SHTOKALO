@@ -1,11 +1,15 @@
 ---
 app_user_name: dorameter
 app_user_dir: /opt/dorameter
-# Public key that may log in as the working user (the same key as the admin's
-# by default; CD in lab 5 can use a separate deploy key)
-app_user_authorized_key: "{{ lookup('ansible.builtin.file', ansible_ssh_private_key_file | expanduser ~ '.pub') }}"
+# Public key that may log in as the working user: the separate deploy key of
+# the CD pipeline (lab 5). The admin logs in as azureuser with his own key.
+app_user_deploy_key_file: ~/.ssh/dorameter_deploy.pub
+app_user_authorized_key: "{{ lookup('ansible.builtin.file', app_user_deploy_key_file | expanduser) }}"
 # Directories of the future deployment (docker-compose.yml, .env, configs)
+# Directories mounted into containers must be readable by the container users
+# (postgres uid 70, caddy uid 10002), hence 0755; backups stay private.
 app_user_subdirs:
-  - db/init
-  - proxy
-  - backups
+  - { path: db, mode: "0755" }
+  - { path: db/init, mode: "0755" }
+  - { path: proxy, mode: "0755" }
+  - { path: backups, mode: "0750" }

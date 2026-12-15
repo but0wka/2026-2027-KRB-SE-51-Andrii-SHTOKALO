@@ -30,9 +30,11 @@
 
 - name: Create subdirectories for configuration and backups
   ansible.builtin.file:
-    path: "{{ app_user_dir }}/{{ item }}"
+    path: "{{ app_user_dir }}/{{ item.path }}"
     state: directory
     owner: "{{ app_user_name }}"
     group: "{{ app_user_name }}"
-    mode: "0750"
+    mode: "{{ item.mode }}"
   loop: "{{ app_user_subdirs }}"
+  loop_control:
+    label: "{{ item.path }}"

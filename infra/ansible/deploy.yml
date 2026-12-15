@@ -1,0 +1,18 @@
+---
+# Continuous deployment of DORA Meter (lab 5, ADR-006). Run by GitHub Actions
+# (.github/workflows/deploy.yml) after CI has built and scanned the images:
+#
+#   ansible-playbook deploy.yml -e image_tag=sha-1a2b3c4
+#
+# Connects as the unprivileged user "dorameter" (member of the docker group)
+# with the deploy key; needs no sudo and no secrets of the application.
+
+- name: Deploy a DORA Meter release
+  hosts: webservers
+  become: false
+  gather_facts: false
+  vars:
+    ansible_user: "{{ app_user_name }}"
+    ansible_ssh_private_key_file: "{{ deploy_ssh_key_file | default('~/.ssh/dorameter_deploy') }}"
+  roles:
+    - role: app_deploy

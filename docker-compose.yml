@@ -7,8 +7,12 @@
 #         IMAGE_TAG=sha-<commit> docker compose pull collector calculator web
 #         IMAGE_TAG=sha-<commit> docker compose up -d --no-build
 #
-# Containers follow the C4 Container view of lab 1. Prometheus and Grafana are
-# added in lab 5. Network topology and base images: ADR-003.
+# Monitoring (lab 5): Prometheus, Grafana, Loki and exporters live in
+# docker-compose.monitoring.yml; the server adds docker-compose.prod.yml (ADR-006):
+#         docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+# Containers follow the C4 Container view of lab 1. Network topology and base
+# images: ADR-003.
 
 name: dorameter
 
@@ -99,6 +103,7 @@ services:
     image: ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/web:${IMAGE_TAG:-dev}
     environment:
       <<: *db-env
+      APP_VERSION: ${IMAGE_TAG:-dev}  # shown in /health and dorameter_build_info (CD smoke test)
     networks: [frontend, backend]  # reachable from the proxy, reaches the database
     deploy:
       resources:
@@ -126,7 +131,7 @@ services:
       web:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
       interval: 15s
       timeout: 3s
       retries: 3

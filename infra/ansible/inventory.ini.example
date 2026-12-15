@@ -8,3 +8,4 @@ dorameter-app ansible_host=203.0.113.10
 ansible_user=azureuser
 ansible_ssh_private_key_file=~/.ssh/dorameter_azure
 deploy_environment=lab
+app_domain=dorameter-lab.example.cloudapp.azure.com

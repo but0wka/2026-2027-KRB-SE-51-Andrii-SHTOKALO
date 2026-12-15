@@ -104,7 +104,7 @@ def test_api_returns_latest_metrics(db, client):
 
 
 def test_health_is_ok_when_database_answers(db, client):
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json() == {"status": "ok", "version": "dev"}
 
 
 def test_csv_export(db, client):
