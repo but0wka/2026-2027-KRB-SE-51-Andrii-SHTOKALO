@@ -37,3 +37,21 @@ output "ansible_inventory" {
   description = "Inventory file generated for Ansible."
   value       = abspath(local_file.ansible_inventory.filename)
 }
+
+# Values for the GitHub environment "production" of the CD workflow (lab 5).
+# They are identifiers, not secrets: without a GitHub OIDC token of this
+# repository they give no access.
+output "github_deploy_client_id" {
+  description = "AZURE_CLIENT_ID for azure/login in the CD workflow."
+  value       = azurerm_user_assigned_identity.github_deploy.client_id
+}
+
+output "azure_tenant_id" {
+  description = "AZURE_TENANT_ID for azure/login in the CD workflow."
+  value       = data.azurerm_client_config.current.tenant_id
+}
+
+output "nsg_name" {
+  description = "NSG in which the CD job opens SSH for its runner."
+  value       = azurerm_network_security_group.app.name
+}
