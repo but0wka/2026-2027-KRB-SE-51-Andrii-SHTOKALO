@@ -3,6 +3,10 @@
 #         docker compose up -d --build
 # Open:   http://localhost:8080
 #
+# Images built by CI (lab 3, ADR-004) are run without rebuilding:
+#         IMAGE_TAG=sha-<commit> docker compose pull collector calculator web
+#         IMAGE_TAG=sha-<commit> docker compose up -d --no-build
+#
 # Containers follow the C4 Container view of lab 1. Prometheus and Grafana are
 # added in lab 5. Network topology and base images: ADR-003.
 
@@ -64,7 +68,7 @@ services:
   collector:
     <<: *app
     build: ./services/collector
-    image: dorameter/collector:${IMAGE_TAG:-dev}
+    image: ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/collector:${IMAGE_TAG:-dev}
     environment:
       <<: *db-env
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
@@ -78,7 +82,7 @@ services:
   calculator:
     <<: *app
     build: ./services/calculator
-    image: dorameter/calculator:${IMAGE_TAG:-dev}
+    image: ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/calculator:${IMAGE_TAG:-dev}
     environment:
       <<: *db-env
       CALC_INTERVAL_SECONDS: ${CALC_INTERVAL_SECONDS:-60}
@@ -92,7 +96,7 @@ services:
   web:
     <<: *app
     build: ./services/web
-    image: dorameter/web:${IMAGE_TAG:-dev}
+    image: ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/web:${IMAGE_TAG:-dev}
     environment:
       <<: *db-env
     networks: [frontend, backend]  # reachable from the proxy, reaches the database
