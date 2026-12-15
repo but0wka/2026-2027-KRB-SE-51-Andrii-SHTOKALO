@@ -11,6 +11,13 @@ app_deploy_dirs:
   - proxy
   - db
   - monitoring
+# Containers that read a copied directory through a bind mount. Compose does
+# not recreate a container when only a mounted file changed, and Caddy or
+# Prometheus would keep the old configuration, so they are restarted.
+app_deploy_dir_services:
+  proxy: [proxy]
+  db: []
+  monitoring: [prometheus, loki, alloy, grafana]
 app_deploy_compose_files: "{{ app_deploy_files }}"
 # Seconds to wait until every container is running and healthy
 app_deploy_wait_timeout: 300
