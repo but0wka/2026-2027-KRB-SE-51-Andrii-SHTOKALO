@@ -110,7 +110,7 @@ trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfi
 
 ## Інфраструктура як код (ЛР4)
 
-Terraform створює в Azure (Poland Central) групу ресурсів, VNet 10.10.0.0/16, підмережу, групу безпеки (22 лише з адреси адміністратора, 80/443 відкриті, решта заборонена), публічну IP-адресу і ВМ Ubuntu 24.04 `Standard_B2s`. Ansible встановлює на неї Docker Engine з Compose plugin, налаштовує ufw, fail2ban і `sshd`, створює користувача `dorameter` і каталог `/opt/dorameter`. Повторний запуск плейбука дає `changed=0`.
+Terraform створює в Azure (Denmark East) групу ресурсів, VNet 10.10.0.0/16, підмережу, групу безпеки (22 лише з адреси адміністратора, 80/443 відкриті, решта заборонена), публічну IP-адресу і ВМ Ubuntu 24.04 `Standard_B2s`. Ansible встановлює на неї Docker Engine з Compose plugin, налаштовує ufw, fail2ban і `sshd`, створює користувача `dorameter` і каталог `/opt/dorameter`. Повторний запуск плейбука дає `changed=0`.
 
 ```bash
 cd infra/terraform && terraform init && terraform plan -out=lab4.tfplan && terraform apply lab4.tfplan
@@ -239,7 +239,7 @@ flowchart TB
         ghcr["<b>GHCR</b><br/>Container Registry"]
     end
 
-    subgraph az["Microsoft Azure, Poland Central [Deployment Node]"]
+    subgraph az["Microsoft Azure, Denmark East [Deployment Node]"]
         direction TB
         subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24 · NSG: 443 from anywhere, 22 from admin IP only"]
             direction TB

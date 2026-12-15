@@ -36,7 +36,7 @@ variable "environment" {
 variable "location" {
   description = "Azure region. Azure for Students allows only polandcentral, italynorth, germanywestcentral, austriaeast, denmarkeast (ADR-005)."
   type        = string
-  default     = "polandcentral"
+  default     = "denmarkeast"
 }
 
 variable "vnet_cidr" {
