@@ -1,0 +1,41 @@
+flowchart LR
+    pr(["<b>Merge PR</b><br/>into protected main"])
+
+    subgraph ci["CI workflow (ci.yml, lab 3)"]
+        direction TB
+        gates["<b>Quality gates</b><br/>ruff, hadolint, pytest,<br/>Trivy, IaC lint, promtool"]
+        build["<b>Build, scan, push</b><br/>x3 services"]
+        gates --> build
+    end
+
+    ghcr[("<b>GHCR</b><br/>sha-&lt;commit&gt;")]
+
+    subgraph cd["CD workflow (deploy.yml, environment production)"]
+        direction TB
+        oidc["<b>Azure login</b><br/>OIDC token,<br/>managed identity"]
+        open["<b>Open SSH</b><br/>NSG rule for<br/>runner IP /32"]
+        ans["<b>ansible-playbook deploy.yml</b><br/>copy stack files,<br/>compose pull + up --wait"]
+        smoke{"<b>Smoke test</b><br/>HTTPS 200 OK,<br/>version = tag"}
+        rb["<b>Rollback</b><br/>previous tag,<br/>run fails"]
+        close["<b>Close SSH</b><br/>delete NSG rule<br/>(always)"]
+        oidc --> open --> ans --> smoke
+        smoke -->|"fail"| rb --> close
+        smoke -->|"pass"| close
+    end
+
+    vm["<b>Azure VM</b><br/>Docker Compose:<br/>app + monitoring"]
+
+    pr --> gates
+    build -->|"docker push"| ghcr
+    build -->|"workflow_run: success"| oidc
+    ans -->|"SSH :22 as dorameter"| vm
+    ghcr -.->|"docker pull"| vm
+
+    classDef step fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef bad fill:#c0392b,stroke:#8e2a20,color:#fff
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class gates,build,oidc,open,ans,close step
+    class rb bad
+    class ghcr,vm ext
+    style ci fill:#f4f4f4,stroke:#444,color:#000
+    style cd fill:#f4f4f4,stroke:#444,color:#000

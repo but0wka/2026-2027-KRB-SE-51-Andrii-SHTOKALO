@@ -105,3 +105,47 @@ az vm start      -g rg-dorameter-lab -n vm-dorameter-lab-app
 ## Перевірки в CI
 
 Job `Lint IaC (Terraform, Ansible)` у [ci.yml](../.github/workflows/ci.yml): `terraform fmt -check`, `terraform validate`, `ansible-playbook --syntax-check`, `ansible-lint` (профіль production). Помилки конфігурації Terraform (відкриті порти, паролі на ВМ) шукає Trivy в job `Security scan`.
+
+## ЛР5: деплой і моніторинг
+
+Рішення описано в [ADR-006](../docs/architecture/adr/ADR-006-deployment-strategy-and-observability.md).
+
+### Одноразове налаштування
+
+1. **Ідентичність для GitHub Actions.** `terraform apply` створює managed identity `id-dorameter-lab-github-deploy`, federated credential для середовища `production` і роль `dorameter-lab NSG rule editor` на NSG ([cd.tf](terraform/cd.tf)). Якщо `apply` падає з помилкою `MissingSubscriptionRegistration`, зареєструйте провайдер командою `az provider register --namespace Microsoft.ManagedIdentity`.
+2. **Ключ деплою:** `ssh-keygen -t ed25519 -N "" -f ~/.ssh/dorameter_deploy -C dorameter-github-deploy`. Роль `app_user` дозволяє цьому ключу входити лише як `dorameter`.
+3. **Ansible Vault.** Пароль Vault зберігається у файлі `~/.config/dorameter/ansible-vault-pass` (0600, поза Git). Секрети лежать у `ansible/vault/secrets.yml`; змінити їх можна командою `ansible-vault edit vault/secrets.yml --vault-password-file ~/.config/dorameter/ansible-vault-pass`. Ключі: `vault_postgres_password`, `vault_github_token`, `vault_grafana_admin_password`, `vault_telegram_bot_token`, `vault_telegram_chat_id`.
+4. **Сервер:** `ansible-playbook site.yml --vault-password-file ~/.config/dorameter/ansible-vault-pass`. Роль `app_config` записує `/opt/dorameter/.env` (0600) і каталог для сертифікатів Caddy.
+5. **GitHub Environment `production`** (деплой лише з захищеної гілки `main`):
+
+| Тип | Назва | Значення |
+|---|---|---|
+| secret | `DEPLOY_SSH_KEY` | вміст `~/.ssh/dorameter_deploy` |
+| secret | `AZURE_SUBSCRIPTION_ID` | `az account show --query id -o tsv` |
+| variable | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | `terraform output -raw github_deploy_client_id`, `azure_tenant_id` |
+| variable | `AZURE_RESOURCE_GROUP`, `AZURE_NSG_NAME` | `rg-dorameter-lab`, `terraform output -raw nsg_name` |
+| variable | `DEPLOY_HOST`, `APP_DOMAIN` | `terraform output -raw public_ip`, `fqdn` |
+| variable | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 <public_ip>` |
+
+### Деплой
+
+Автоматично: кожен успішний CI на `main` запускає workflow `CD`. Вручну з Мака (наприклад, перший запуск):
+
+```bash
+cd infra/ansible
+ansible-playbook deploy.yml -e image_tag=sha-1a2b3c4
+```
+
+На сервері: `/opt/dorameter/dc ps` (обгортка над `docker compose` з усіма файлами), тег поточного релізу записаний у `/opt/dorameter/release.env`.
+
+### Перевірка і демонстрація збою
+
+```bash
+# Prometheus (порт відкритий лише на 127.0.0.1 сервера)
+ssh -i ~/.ssh/dorameter_azure -N -L 9090:127.0.0.1:9090 azureuser@<public_ip>   # http://localhost:9090/targets
+
+# симуляція падіння: через ~1 хв приходить ServiceDown у Telegram, потім «ВІДНОВЛЕНО»
+ssh -i ~/.ssh/dorameter_azure azureuser@<public_ip> 'docker stop dorameter-web-1; sleep 120; docker start dorameter-web-1'
+```
+
+Пароль адміністратора Grafana: `ansible-vault view vault/secrets.yml --vault-password-file ~/.config/dorameter/ansible-vault-pass` (ключ `vault_grafana_admin_password`).

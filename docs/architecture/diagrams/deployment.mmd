@@ -10,7 +10,7 @@ flowchart TB
 
     subgraph az["Microsoft Azure, Denmark East [Deployment Node]"]
         direction TB
-        subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24 · NSG: 443 from anywhere, 22 from admin IP only"]
+        subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24 · NSG: 80/443 from anywhere, 22 from admin IP + CD runner during deploy"]
             direction TB
             subgraph vm["VM Standard_B2s · Ubuntu 24.04 LTS · Docker Engine + Compose"]
                 direction TB
@@ -20,7 +20,7 @@ flowchart TB
                 collector["<b>collector</b><br/>networks: backend, egress, monitoring"]
                 calc["<b>calculator</b><br/>networks: backend, monitoring"]
                 pg[("<b>postgres</b> :5432<br/>network: backend (internal)<br/>volume pgdata")]
-                prom["<b>prometheus</b> :9090<br/>+ node-exporter, cAdvisor<br/>network: monitoring"]
+                prom["<b>prometheus</b> 127.0.0.1:9090<br/>+ node-exporter, cAdvisor,<br/>loki, alloy<br/>network: monitoring"]
             end
         end
         blob[("<b>Storage Account</b><br/>Blob container: backups")]
@@ -28,7 +28,7 @@ flowchart TB
 
     users -->|"HTTPS :443"| proxy
     proxy --> web
-    proxy --> grafana
+    proxy -->|"/grafana"| grafana
     grafana -->|"PromQL"| prom
     prom -->|"scrape /metrics"| web
     web --> pg
@@ -36,7 +36,7 @@ flowchart TB
     calc --> pg
     collector -->|"HTTPS, REST/JSON"| ghapi
     actions -->|"docker push"| ghcr
-    actions -->|"SSH :22, Ansible"| vm
+    actions -->|"OIDC: open NSG rule,<br/>SSH :22, Ansible deploy.yml"| vm
     ghcr -.->|"docker pull, HTTPS"| vm
     pg -.->|"pg_dump daily at 02:00"| blob
 
