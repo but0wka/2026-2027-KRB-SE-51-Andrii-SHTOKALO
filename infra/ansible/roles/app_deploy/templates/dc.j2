@@ -1,0 +1,4 @@
+#!/bin/sh
+# docker compose with the server files and settings, e.g. ./dc ps, ./dc logs web
+cd "$(dirname "$0")" || exit 1
+exec docker compose{% for f in app_deploy_compose_files %} -f {{ f }}{% endfor %} --env-file .env --env-file release.env "$@"

@@ -1,0 +1,52 @@
+# DORA Meter: load test against the server (lab 5, NFR-01). Started by hand:
+# Actions > Load test > Run workflow. k6 runs on a GitHub runner, i.e. from
+# outside, over the same HTTPS path as real users. The job is red if p95 of
+# the response time exceeds 300 ms or more than 1 % of requests fail.
+# Watch the Grafana dashboard while it runs: the RED panels show the load.
+
+name: Load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      vus:
+        description: Concurrent virtual users
+        default: "50"
+      hold:
+        description: Duration of the plateau (k6 duration, e.g. 3m)
+        default: 3m
+
+permissions:
+  contents: read
+
+env:
+  K6_IMAGE: grafana/k6:2.4.0
+
+jobs:
+  k6:
+    name: k6 (NFR-01)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://${{ vars.APP_DOMAIN }}/grafana/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run k6
+        env:
+          BASE_URL: https://${{ vars.APP_DOMAIN }}
+          VUS: ${{ inputs.vus }}
+          HOLD: ${{ inputs.hold }}
+        run: |
+          set -o pipefail
+          docker run --rm -i -e BASE_URL -e VUS -e HOLD -v "$PWD/loadtest:/scripts:ro" \
+            "$K6_IMAGE" run --no-color /scripts/k6-dashboard.js | tee k6.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### k6: ${{ inputs.vus }} users, plateau ${{ inputs.hold }}"
+            echo '```'
+            sed -n '/THRESHOLDS/,$p' k6.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -6,6 +6,9 @@
 #   ansible-galaxy collection install -r requirements.yml
 #   ansible-playbook site.yml            # first run: changes the server
 #   ansible-playbook site.yml            # second run: changed=0
+#
+# Lab 5: the app_config role decrypts infra/ansible/vault/secrets.yml, so pass
+# the vault password: --vault-password-file ~/.config/dorameter/ansible-vault-pass
 
 - name: Prepare application servers for Docker Compose
   hosts: webservers
@@ -26,3 +29,4 @@
     - role: security
     - role: docker
     - role: app_user
+    - role: app_config

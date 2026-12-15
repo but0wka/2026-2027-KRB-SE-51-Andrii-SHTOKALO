@@ -1,0 +1,21 @@
+---
+# Root of the repository checkout on the machine that runs the playbook
+app_deploy_repo_root: "{{ playbook_dir }}/../.."
+# Files of the stack copied to the server on every deployment, so the
+# configuration always matches the code of the released commit
+app_deploy_files:
+  - docker-compose.yml
+  - docker-compose.prod.yml
+  - docker-compose.monitoring.yml
+app_deploy_dirs:
+  - proxy
+  - db
+  - monitoring
+app_deploy_compose_files: "{{ app_deploy_files }}"
+# Seconds to wait until every container is running and healthy
+app_deploy_wait_timeout: 300
+# The smoke test compares the version reported by /health with image_tag.
+# Images built before lab 5 do not report it: set to false for them.
+app_deploy_check_version: true
+# Images older than this are removed after a successful deployment
+app_deploy_prune_until: 168h
