@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import fmt, level_badge, period_switch %}
+{% block content %}
+<h1>Метрики DORA</h1>
+{{ period_switch(days, periods, "/") }}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<table>
+  <thead><tr>
+    <th>Репозиторій</th><th>Правило</th><th>Частота розгортань</th><th>Час проходження змін</th>
+    <th>Частка невдалих змін</th><th>Час відновлення</th><th>Вимушені розгортання</th><th>Рівень</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for r in repos %}
+    <tr>
+      <td><a href="/repos/{{ r.id }}?days={{ days }}">{{ r.full_name }}</a>
+        {% if r.last_sync_error %}<div class="error small">{{ r.last_sync_error }}</div>
+        {% elif not r.last_synced_at %}<div class="muted small">очікує першого збору</div>{% endif %}</td>
+      <td>{{ r.mode }}{% if r.mode == "workflow" %}: {{ r.deploy_workflow }}{% endif %}</td>
+      <td>{{ fmt("deployment_frequency", r.metrics.get("deployment_frequency")) }}</td>
+      <td>{{ fmt("lead_time_median_hours", r.metrics.get("lead_time_median_hours")) }}</td>
+      <td>{{ fmt("change_failure_rate", r.metrics.get("change_failure_rate")) }}</td>
+      <td>{{ fmt("time_to_restore_median_hours", r.metrics.get("time_to_restore_median_hours")) }}</td>
+      <td>{{ fmt("rework_rate", r.metrics.get("rework_rate")) }}</td>
+      <td>{{ level_badge(r.level) }}</td>
+      <td><form method="post" action="/repos/{{ r.id }}/delete"><button class="link">видалити</button></form></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="muted">Ще немає репозиторіїв. Додайте перший нижче.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Додати репозиторій</h2>
+<form method="post" action="/repos" class="add">
+  <input name="full_name" placeholder="owner/repo" required>
+  <select name="mode">
+    <option value="workflow">workflow: запуски deploy workflow</option>
+    <option value="release">release: опубліковані релізи</option>
+  </select>
+  <input name="deploy_workflow" value="deploy.yml" title="Файл workflow розгортання">
+  <button>Додати</button>
+</form>
+{% endblock %}

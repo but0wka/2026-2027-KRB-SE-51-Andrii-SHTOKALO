@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph host["Docker host · Compose project dorameter"]
+        direction LR
+        proxy["<b>proxy</b><br/>caddy:2.11-alpine<br/>uid 10002<br/>published 127.0.0.1:8080"]
+        fe{{"<b>frontend</b><br/>bridge"}}
+        web["<b>web</b><br/>dorameter/web<br/>uid 10001"]
+        calc["<b>calculator</b><br/>dorameter/calculator<br/>uid 10001"]
+        collector["<b>collector</b><br/>dorameter/collector<br/>uid 10001"]
+        be{{"<b>backend</b><br/>bridge<br/>internal: true"}}
+        eg{{"<b>egress</b><br/>bridge"}}
+        pg[("<b>postgres</b><br/>postgres:16-alpine<br/>:5432, not published<br/>volume pgdata")]
+    end
+    gh["<b>GitHub REST API</b><br/>[External System]<br/>api.github.com"]
+
+    proxy --- fe
+    fe --- web
+    web --- be
+    calc --- be
+    collector --- be
+    be --- pg
+    collector --- eg
+    eg -->|"HTTPS :443"| gh
+
+    classDef cont fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef net fill:#fff4d6,stroke:#b38600,color:#000
+    classDef ext fill:#999999,stroke:#6b6b6b,color:#fff
+    class proxy,web,collector,calc,pg cont
+    class fe,be,eg net
+    class gh ext
+    style host fill:#f4f4f4,stroke:#444,stroke-dasharray:6 4,color:#000
