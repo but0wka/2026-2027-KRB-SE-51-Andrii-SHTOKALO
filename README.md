@@ -13,7 +13,7 @@
 | 1 | Вимоги, ЖЦ, C4, Deployment View, ADR-001/002 | `lab1` |
 | 2 | Контейнеризація: Dockerfile, Docker Compose, ADR-003 | `lab2` |
 | 3 | CI: ruff, hadolint, pytest, Trivy, образи в GHCR, ADR-004 | `lab3` |
-| 4 | Terraform + Ansible | — |
+| 4 | IaC: Terraform (Azure VNet, NSG, VM), Ansible (Docker, ufw, fail2ban), ADR-005 | `lab4` |
 | 5 | CD + моніторинг | — |
 
 ## Запуск локального середовища
@@ -66,6 +66,8 @@ services/web/          вебзастосунок і API (FastAPI, Jinja2)
 db/init/               схема БД, застосовується до порожнього тому
 proxy/Caddyfile        зворотний проксі
 .github/workflows/     CI-конвеєр (ЛР3)
+infra/terraform/       інфраструктура Azure як код (ЛР4)
+infra/ansible/         налаштування сервера: ролі base, security, docker, app_user (ЛР4)
 ruff.toml              правила лінтера і форматера Python
 docker-compose.yml     оркестрація локального середовища
 .env.example           шаблон конфігурації
@@ -105,6 +107,17 @@ pip install ruff==0.17.7 && ruff check . && ruff format --check .
 cd services/collector && pip install -r requirements-dev.txt && python -m pytest
 trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed .
 ```
+
+## Інфраструктура як код (ЛР4)
+
+Terraform створює в Azure (West Europe) групу ресурсів, VNet 10.10.0.0/16, підмережу, групу безпеки (22 лише з адреси адміністратора, 80/443 відкриті, решта заборонена), публічну IP-адресу і ВМ Ubuntu 24.04 `Standard_B2s`. Ansible встановлює на неї Docker Engine з Compose plugin, налаштовує ufw, fail2ban і `sshd`, створює користувача `dorameter` і каталог `/opt/dorameter`. Повторний запуск плейбука дає `changed=0`.
+
+```bash
+cd infra/terraform && terraform init && terraform plan -out=lab4.tfplan && terraform apply lab4.tfplan
+cd ../ansible && ansible-playbook site.yml
+```
+
+Покрокове розгортання з нуля: [infra/README.md](infra/README.md). Рішення: [ADR-005](docs/architecture/adr/ADR-005-iac-provider-state-and-responsibilities.md). Схема: [iac-flow.mmd](docs/architecture/diagrams/iac-flow.mmd).
 
 ## Мережі Docker Compose (ADR-003)
 
