@@ -209,16 +209,13 @@ jobs:
 
   # -------------------------------------------- release tag: promote, no rebuild
   promote:
-    name: Tag release image (${{ matrix.service }})
+    name: Tag release images
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
-    strategy:
-      matrix:
-        service: [collector, calculator, web]
     steps:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -226,12 +223,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Add the release tag to the image built from this commit
+      - name: Add the release tag to the images built from this commit
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}"
-          source="$image:sha-${GITHUB_SHA::7}"
-          docker buildx imagetools inspect "$source" > /dev/null   # fails if main never built this commit
-          docker buildx imagetools create --tag "$image:$RELEASE_TAG" "$source"
-          echo "$source -> $image:$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          for service in collector calculator web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
+            source="$image:sha-${GITHUB_SHA::7}"
+            docker buildx imagetools inspect "$source" > /dev/null   # fails if main never built this commit
+            docker buildx imagetools create --tag "$image:$RELEASE_TAG" "$source"
+            echo "$source -> $image:$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -30,6 +30,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     PORT=8000
 
+# Security updates of Debian packages. The official base image is rebuilt only
+# every few weeks; Trivy in CI blocks HIGH/CRITICAL CVEs that already have a fix.
+RUN apt-get update \
+ && apt-get upgrade -y \
+ && rm -rf /var/lib/apt/lists/*
+
 # Unprivileged system user with a fixed UID: no password, no shell, no home.
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
