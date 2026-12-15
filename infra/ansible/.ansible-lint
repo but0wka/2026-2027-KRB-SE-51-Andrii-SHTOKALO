@@ -1,0 +1,5 @@
+---
+# ansible-lint configuration (run in CI and locally from infra/ansible)
+profile: production
+exclude_paths:
+  - .cache/

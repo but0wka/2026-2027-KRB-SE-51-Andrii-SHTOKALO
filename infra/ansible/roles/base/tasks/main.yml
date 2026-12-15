@@ -1,0 +1,40 @@
+---
+- name: Update the package index and upgrade installed packages
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    upgrade: dist
+    autoremove: true
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      // Managed by Ansible (role base)
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Set the time zone
+  community.general.timezone:
+    name: "{{ base_timezone }}"
+
+- name: Check whether the updates require a reboot
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: base_reboot_flag
+
+- name: Reboot after a kernel or system library update
+  ansible.builtin.reboot:
+    msg: Reboot by Ansible after package upgrade
+    reboot_timeout: 600
+  when:
+    - base_reboot_if_required | bool
+    - base_reboot_flag.stat.exists

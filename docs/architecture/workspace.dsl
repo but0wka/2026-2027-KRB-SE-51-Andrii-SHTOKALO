@@ -33,7 +33,7 @@ workspace "DORA Meter" "Tool for automated measurement of DORA metrics" {
         grafana -> telegram "Sends alerts" "Bot API, HTTPS"
 
         production = deploymentEnvironment "Production" {
-            deploymentNode "Microsoft Azure" "West Europe" "Azure" {
+            deploymentNode "Microsoft Azure" "Denmark East" "Azure" {
                 deploymentNode "VNet 10.10.0.0/16" "Subnet 10.10.1.0/24, NSG: 443 from anywhere, 22 from admin IP only" "Azure Virtual Network" {
                     deploymentNode "VM Standard_B2s" "" "Ubuntu 24.04 LTS" {
                         deploymentNode "Docker Engine" "" "Docker + Compose" {

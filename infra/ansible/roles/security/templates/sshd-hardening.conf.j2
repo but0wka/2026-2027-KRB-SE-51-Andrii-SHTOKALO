@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Loaded before 50-cloudimg-settings.conf; the first value of an option wins.
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no
+AllowAgentForwarding no
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2
+AllowUsers {{ ([ansible_user] + [app_user_name | default('')]) | select | unique | join(' ') }}

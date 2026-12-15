@@ -1,0 +1,11 @@
+---
+app_user_name: dorameter
+app_user_dir: /opt/dorameter
+# Public key that may log in as the working user (the same key as the admin's
+# by default; CD in lab 5 can use a separate deploy key)
+app_user_authorized_key: "{{ lookup('ansible.builtin.file', ansible_ssh_private_key_file | expanduser ~ '.pub') }}"
+# Directories of the future deployment (docker-compose.yml, .env, configs)
+app_user_subdirs:
+  - db/init
+  - proxy
+  - backups

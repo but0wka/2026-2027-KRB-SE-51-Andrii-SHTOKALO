@@ -6,5 +6,6 @@
 | [ADR-002](ADR-002-postgresql-single-storage.md) | PostgreSQL як єдине сховище даних | Accepted |
 | [ADR-003](ADR-003-containerization.md) | Базові образи та топологія мереж Docker | Accepted |
 | [ADR-004](ADR-004-ci-platform-versioning-quality-gates.md) | CI-платформа, версіонування образів і політика Quality Gates | Accepted |
+| [ADR-005](ADR-005-iac-provider-state-and-responsibilities.md) | Провайдер інфраструктури, стан Terraform і розподіл ролей між Terraform та Ansible | Accepted |
 
 Формат: [MADR](https://adr.github.io/madr/). Нове рішення = новий файл через pull request.

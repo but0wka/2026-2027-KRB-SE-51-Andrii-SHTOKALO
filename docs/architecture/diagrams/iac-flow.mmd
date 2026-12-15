@@ -1,0 +1,35 @@
+%%{init: {"flowchart": {"wrappingWidth": 420}}}%%
+flowchart LR
+    dev(["<b>Engineer</b><br/>az login, SSH key"])
+    tf["<b>Terraform</b><br/>infra/terraform<br/>init, fmt, validate,<br/>plan, apply"]
+    state[("<b>terraform.tfstate</b><br/>local, git-ignored")]
+    inv["<b>inventory.ini</b><br/>generated: public IP"]
+    an["<b>Ansible</b><br/>infra/ansible/site.yml<br/>run twice: changed=0"]
+
+    subgraph az["Microsoft Azure, Denmark East · rg-dorameter-lab"]
+        direction TB
+        subgraph vnet["VNet 10.10.0.0/16 · Subnet 10.10.1.0/24"]
+            direction TB
+            nsg{{"<b>NSG</b><br/>22 admin IP only · 80, 443 Internet<br/>deny all other inbound"}}
+            vm["<b>VM Standard_B2s · Ubuntu 24.04</b><br/>role base: apt upgrade, timezone<br/>role security: ufw, fail2ban, sshd<br/>role docker: Engine + Compose<br/>role app_user: dorameter, /opt/dorameter"]
+            nsg --> vm
+        end
+    end
+
+    dev -->|"1"| tf
+    tf -->|"ARM API"| az
+    tf <--> state
+    tf -->|"local_file"| inv
+    dev -->|"2"| an
+    inv --> an
+    an -->|"SSH :22"| nsg
+
+    classDef tool fill:#438dd5,stroke:#2e6295,color:#fff
+    classDef file fill:#999999,stroke:#6b6b6b,color:#fff
+    classDef person fill:#08427b,stroke:#052e56,color:#fff
+    class tf,an tool
+    class state,inv file
+    class dev person
+    style az fill:#f4f4f4,stroke:#444,color:#000
+    style vnet fill:#ffffff,stroke:#444,stroke-dasharray:6 4,color:#000
+    style vm fill:#eef4fb,stroke:#2e6295,color:#000

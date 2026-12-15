@@ -1,0 +1,17 @@
+---
+# Settings of the application servers. Role defaults are in roles/*/defaults.
+
+base_timezone: Europe/Kyiv
+
+# Ports open in the host firewall (ufw); the same set as in the Azure NSG
+# (infra/terraform/main.tf), two independent layers of protection
+security_allowed_tcp_ports: [80, 443]
+
+# Working user that owns the deployment and runs docker compose (lab 5)
+app_user_name: dorameter
+app_user_dir: /opt/dorameter
+
+# Users that may manage containers without sudo
+docker_users:
+  - "{{ ansible_user }}"
+  - "{{ app_user_name }}"

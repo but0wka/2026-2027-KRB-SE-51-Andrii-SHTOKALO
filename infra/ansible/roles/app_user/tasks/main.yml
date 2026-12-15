@@ -1,0 +1,38 @@
+---
+- name: Create the working user group
+  ansible.builtin.group:
+    name: "{{ app_user_name }}"
+    state: present
+
+- name: Create the working user (member of docker, no password)
+  ansible.builtin.user:
+    name: "{{ app_user_name }}"
+    group: "{{ app_user_name }}"
+    groups: docker
+    append: true
+    shell: /bin/bash
+    create_home: true
+    password_lock: true
+
+- name: Authorise the SSH key of the working user
+  ansible.posix.authorized_key:
+    user: "{{ app_user_name }}"
+    key: "{{ app_user_authorized_key }}"
+    exclusive: true
+
+- name: Create the deployment directory
+  ansible.builtin.file:
+    path: "{{ app_user_dir }}"
+    state: directory
+    owner: "{{ app_user_name }}"
+    group: "{{ app_user_name }}"
+    mode: "0750"
+
+- name: Create subdirectories for configuration and backups
+  ansible.builtin.file:
+    path: "{{ app_user_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ app_user_name }}"
+    group: "{{ app_user_name }}"
+    mode: "0750"
+  loop: "{{ app_user_subdirs }}"

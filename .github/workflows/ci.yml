@@ -30,6 +30,8 @@ env:
   RUFF_VERSION: "0.17.7"
   HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.16.1
   TRIVY_VERSION: v0.77.0
+  TERRAFORM_VERSION: "1.17.3"
+  ANSIBLE_LINT_VERSION: "26.11.1"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
@@ -102,6 +104,44 @@ jobs:
           print(f"### ${{ matrix.service }}: {s.get('tests')} tests, {s.get('failures')} failed, {s.get('errors')} errors")
           EOF
 
+  # Infrastructure as code (lab 4, ADR-005). Runs in parallel with the other
+  # gates; it does not block image builds because the images do not depend on
+  # infra/. Terraform misconfigurations are also checked by Trivy below.
+  lint-iac:
+    name: Lint IaC (Terraform, Ansible)
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init (providers from the lock file, no backend)
+        working-directory: infra/terraform
+        run: terraform init -backend=false -input=false -lockfile=readonly
+      - name: terraform validate
+        working-directory: infra/terraform
+        run: terraform validate
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install ansible-lint and collections
+        working-directory: infra/ansible
+        run: |
+          pip install "ansible-lint==${ANSIBLE_LINT_VERSION}"
+          ansible-galaxy collection install -r requirements.yml
+      - name: ansible-playbook --syntax-check
+        working-directory: infra/ansible
+        run: ansible-playbook -i inventory.ini.example --syntax-check site.yml
+      - name: ansible-lint (production profile)
+        working-directory: infra/ansible
+        run: ansible-lint
+
   # --------------------------------------------------------------- security
   security:
     name: Security scan (Trivy fs)
@@ -123,7 +163,7 @@ jobs:
           path: ~/.cache/trivy
           key: trivy-db-${{ steps.date.outputs.today }}
           restore-keys: trivy-db-
-      - name: Dependencies (SCA), secrets and Dockerfile misconfigurations
+      - name: Dependencies (SCA), secrets, Dockerfile and Terraform misconfigurations
         run: >-
           trivy fs --no-progress
           --scanners vuln,secret,misconfig
