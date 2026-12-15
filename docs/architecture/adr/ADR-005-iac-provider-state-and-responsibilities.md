@@ -6,7 +6,7 @@
 
 ## Контекст
 
-Після ЛР3 образи collector, calculator і web збираються в CI і лежать у GHCR, але сервера, на якому вони працюватимуть, немає. Deployment View з ЛР1 передбачає одну віртуальну машину Ubuntu 24.04 у Microsoft Azure (West Europe) у мережі 10.10.0.0/16 з групою безпеки: 443 відкрито всім, 22 лише з адреси адміністратора. На ВМ працює Docker Engine з плагіном Compose, а доставку образів у ЛР5 виконуватиме Ansible з GitHub Actions.
+Після ЛР3 образи collector, calculator і web збираються в CI і лежать у GHCR, але сервера, на якому вони працюватимуть, немає. Deployment View з ЛР1 передбачає одну віртуальну машину Ubuntu 24.04 у Microsoft Azure (регіон West Europe) у мережі 10.10.0.0/16 з групою безпеки: 443 відкрито всім, 22 лише з адреси адміністратора. На ВМ працює Docker Engine з плагіном Compose, а доставку образів у ЛР5 виконуватиме Ansible з GitHub Actions.
 
 Створювати ВМ вручну через портал (ClickOps) не можна: така машина стає «сніжинкою», її конфігурація не версіонується, а після збою відтворити її точно неможливо. Потрібно вирішити:
 
@@ -20,7 +20,7 @@
 
 | Варіант | Переваги | Недоліки |
 |---|---|---|
-| Azure for Students | Збігається з Deployment View; $100 кредиту на рік без банківської картки (підтвердження поштою університету); VNet, NSG і публічна IP-адреса як у production | Кредит обмежений, ВМ треба вимикати на ніч; політика підписки може обмежувати регіони |
+| Azure for Students | Збігається з Deployment View; $100 кредиту на рік без банківської картки (підтвердження поштою університету); VNet, NSG і публічна IP-адреса як у production | Кредит обмежений, ВМ треба вимикати на ніч; політика підписки обмежує регіони |
 | AWS Free Tier | Найпоширеніший, t3.micro безкоштовно 12 місяців | Потрібна банківська картка; Deployment View довелося б переписати |
 | Google Cloud / DigitalOcean | Простий API, хороші туторіали | Потрібна картка; DigitalOcean не має безкоштовного рівня |
 | Локальний гіпервізор (VirtualBox, Multipass) | Безкоштовно, без акаунтів | На Apple Silicon лише ARM-образи; немає справжньої мережі з групою безпеки і публічної адреси, тобто це вже інша схема розгортання |
@@ -43,7 +43,10 @@
 
 ## Рішення
 
-**Провайдер:** Azure for Students, регіон `westeurope`, розмір `Standard_B2s` (2 vCPU, 4 GiB), образ Ubuntu 24.04 LTS (Gen2, Trusted Launch). Усі значення винесено у змінні Terraform. Щоб заощадити кредит, ВМ щодня вимикається о 23:00 за київським часом (ресурс `azurerm_dev_test_global_vm_shutdown_schedule`), а після демонстрації інфраструктура видаляється командою `terraform destroy`.
+**Зміна регіону відносно ЛР1.** Перший `terraform apply` у `westeurope` завершився помилкою `403 RequestDisallowedByAzure` («The selected region is currently not accepting new customers»). На підписці Azure for Students діє призначена Microsoft політика Allowed resource deployment regions, яка дозволяє лише `polandcentral`, `italynorth`, `germanywestcentral`, `austriaeast` і `denmarkeast`. Обрано Poland Central як найближчий до користувачів в Україні регіон з найменшою затримкою. Deployment View (`deployment.mmd`, `workspace.dsl`) оновлено. Регіон є змінною `location`, тому повернення до West Europe на іншій підписці не потребує змін у коді.
+
+
+**Провайдер:** Azure for Students, регіон `polandcentral` (Варшава), розмір `Standard_B2s` (2 vCPU, 4 GiB), образ Ubuntu 24.04 LTS (Gen2, Trusted Launch). Усі значення винесено у змінні Terraform. Щоб заощадити кредит, ВМ щодня вимикається о 23:00 за київським часом (ресурс `azurerm_dev_test_global_vm_shutdown_schedule`), а після демонстрації інфраструктура видаляється командою `terraform destroy`.
 
 **Стан:** для лабораторної роботи стан локальний (`infra/terraform/terraform.tfstate`). Файли `*.tfstate`, `*.tfstate.*`, `*.tfvars`, `.terraform/` та згенерований `inventory.ini` додано до `.gitignore`. Файл `.terraform.lock.hcl` комітиться, щоб усі запуски використовували ті самі збірки провайдерів. Для командної роботи передбачено remote backend `azurerm`: окрема група ресурсів `rg-dorameter-tfstate` зі Storage Account і контейнером `tfstate`, автентифікація через Entra ID (`use_azuread_auth`), блокування через lease. Блок backend лежить закоментованим у `providers.tf`, перехід виконується командою `terraform init -migrate-state`.
 

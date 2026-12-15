@@ -34,9 +34,9 @@ variable "environment" {
 }
 
 variable "location" {
-  description = "Azure region (Deployment View of lab 1: West Europe)."
+  description = "Azure region. Azure for Students allows only polandcentral, italynorth, germanywestcentral, austriaeast, denmarkeast (ADR-005)."
   type        = string
-  default     = "westeurope"
+  default     = "polandcentral"
 }
 
 variable "vnet_cidr" {
