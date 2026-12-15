@@ -14,10 +14,10 @@ flowchart TB
             direction TB
             subgraph vm["VM Standard_B2s · Ubuntu 24.04 LTS · Docker Engine + Compose"]
                 direction TB
-                proxy["<b>caddy</b><br/>:80, :443<br/>networks: frontend, backend"]
+                proxy["<b>caddy</b><br/>:80, :443<br/>network: frontend"]
                 grafana["<b>grafana</b> :3000<br/>networks: frontend, monitoring"]
-                web["<b>web</b> :8000<br/>networks: backend, monitoring"]
-                collector["<b>collector</b><br/>networks: backend, monitoring"]
+                web["<b>web</b> :8000<br/>networks: frontend, backend, monitoring"]
+                collector["<b>collector</b><br/>networks: backend, egress, monitoring"]
                 calc["<b>calculator</b><br/>networks: backend, monitoring"]
                 pg[("<b>postgres</b> :5432<br/>network: backend (internal)<br/>volume pgdata")]
                 prom["<b>prometheus</b> :9090<br/>+ node-exporter, cAdvisor<br/>network: monitoring"]

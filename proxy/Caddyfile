@@ -1,0 +1,26 @@
+# Reverse proxy in front of the web service (C4 container "Reverse Proxy").
+# Locally it serves plain HTTP on :8080. In production (lab 4) SITE_ADDRESS
+# becomes a domain name and Caddy obtains a TLS certificate automatically.
+{
+	admin off
+	persist_config off
+}
+
+{$SITE_ADDRESS::8080} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# Liveness of the proxy itself (Docker healthcheck)
+	respond /healthz 200
+
+	# Operational endpoints of the web service are not published to users
+	respond /metrics 404
+
+	reverse_proxy web:8000
+}

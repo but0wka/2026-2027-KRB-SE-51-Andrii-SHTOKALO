@@ -1,0 +1,143 @@
+# DORA Meter: local environment (lab 2).
+# Start:  cp .env.example .env  (set POSTGRES_PASSWORD and GITHUB_TOKEN)
+#         docker compose up -d --build
+# Open:   http://localhost:8080
+#
+# Containers follow the C4 Container view of lab 1. Prometheus and Grafana are
+# added in lab 5. Network topology and base images: ADR-003.
+
+name: dorameter
+
+# Database connection for our services: standard libpq variables (12-Factor III).
+x-db-env: &db-env
+  PGHOST: postgres
+  PGPORT: "5432"
+  PGDATABASE: ${POSTGRES_DB:-dorameter}
+  PGUSER: ${POSTGRES_USER:-dorameter}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
+# Settings shared by the three Python services.
+x-app: &app
+  restart: unless-stopped
+  init: true                       # tiny init as PID 1: forwards signals, reaps zombies
+  read_only: true                  # root filesystem is read-only, only /tmp is writable
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]                  # the services need no Linux capabilities at all
+  security_opt:
+    - no-new-privileges:true
+  stop_grace_period: 20s           # time for graceful shutdown after SIGTERM
+  depends_on:
+    postgres:
+      condition: service_healthy   # wait until PostgreSQL really accepts connections
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-dorameter}
+      POSTGRES_USER: ${POSTGRES_USER:-dorameter}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data              # named volume: data survives container removal
+      - ./db/init:/docker-entrypoint-initdb.d:ro     # schema, applied once to an empty volume
+    networks: [backend]                              # no published ports, internal network only
+    healthcheck:
+      # -h 127.0.0.1 checks TCP: during first-time init PostgreSQL listens only on a socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  collector:
+    <<: *app
+    build: ./services/collector
+    image: dorameter/collector:${IMAGE_TAG:-dev}
+    environment:
+      <<: *db-env
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      COLLECT_INTERVAL_MINUTES: ${COLLECT_INTERVAL_MINUTES:-10}
+      HISTORY_DAYS: ${HISTORY_DAYS:-90}
+    networks: [backend, egress]    # egress: the only service that goes to api.github.com
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  calculator:
+    <<: *app
+    build: ./services/calculator
+    image: dorameter/calculator:${IMAGE_TAG:-dev}
+    environment:
+      <<: *db-env
+      CALC_INTERVAL_SECONDS: ${CALC_INTERVAL_SECONDS:-60}
+      FAILURE_WINDOW_DAYS: ${FAILURE_WINDOW_DAYS:-7}
+      METRIC_PERIODS_DAYS: ${METRIC_PERIODS_DAYS:-7,30,90}
+    networks: [backend]            # needs nothing but the database
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  web:
+    <<: *app
+    build: ./services/web
+    image: dorameter/web:${IMAGE_TAG:-dev}
+    environment:
+      <<: *db-env
+    networks: [frontend, backend]  # reachable from the proxy, reaches the database
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    user: "10002:10002"            # the official image runs as root by default
+    read_only: true
+    tmpfs:
+      - /data:uid=10002,gid=10002
+      - /config:uid=10002,gid=10002
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:8080}
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"   # the only published port of the stack
+    networks: [frontend]
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  frontend: {}                     # proxy <-> web
+  backend:
+    internal: true                 # web, collector, calculator <-> postgres; no route outside
+  egress: {}                       # collector -> internet (GitHub REST API)
+
+volumes:
+  pgdata: {}

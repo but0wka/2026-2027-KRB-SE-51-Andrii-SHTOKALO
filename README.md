@@ -9,10 +9,90 @@
 | Лабораторна | Зміст | Тег |
 |---|---|---|
 | 1 | Вимоги, ЖЦ, C4, Deployment View, ADR-001/002 | `lab1` |
-| 2 | Контейнеризація | — |
+| 2 | Контейнеризація: Dockerfile, Docker Compose, ADR-003 | `lab2` |
 | 3 | CI | — |
 | 4 | Terraform + Ansible | — |
 | 5 | CD + моніторинг | — |
+
+## Запуск локального середовища
+
+Потрібні Docker Engine 24+ (або Docker Desktop) з плагіном Docker Compose v2.
+
+```bash
+git clone https://github.com/but0wka/2026-2027-KRB-SE-51-Andrii-SHTOKALO.git
+cd 2026-2027-KRB-SE-51-Andrii-SHTOKALO
+cp .env.example .env        # задайте POSTGRES_PASSWORD і GITHUB_TOKEN
+docker compose up -d --build
+docker compose ps           # усі 5 сервісів мають статус healthy
+```
+
+Вебінтерфейс: http://localhost:8080. Додайте репозиторій у форматі `owner/repo` і оберіть правило: `workflow` (запуски `deploy.yml`) або `release` (опубліковані релізи). Збирач опитує GitHub кожні 10 хв (перший цикл через 5 с після старту), обчислювач перераховує метрики щохвилини.
+
+`GITHUB_TOKEN` — fine-grained token з доступом лише на читання (Actions, Contents, Issues, Metadata). Без токена GitHub дає 60 запитів на годину.
+
+| Команда | Що робить |
+|---|---|
+| `docker compose logs -f collector` | Журнал збирача (JSON) |
+| `docker compose down` | Зупиняє й видаляє контейнери, дані в томі `pgdata` зберігаються |
+| `docker compose down -v` | Видаляє також том з даними |
+| `docker compose exec postgres psql -U dorameter` | Консоль БД |
+
+### Перевірка вимог ЛР2
+
+```bash
+# дані переживають перестворення контейнерів
+docker compose down && docker compose up -d --wait
+docker compose exec postgres psql -U dorameter -c "SELECT id, full_name FROM repository"
+
+# БД недоступна з проксі (інша мережа), обчислювач не має виходу в інтернет
+docker compose exec proxy nc -z -w 3 postgres 5432        # nc: bad address 'postgres'
+docker compose exec calculator python -c "import socket; socket.create_connection(('api.github.com', 443), 3)"
+
+# процеси працюють не від root
+docker compose exec web id                                 # uid=10001(app)
+
+# тести формул обчислювача
+cd services/calculator && pip install -r requirements-dev.txt && python -m pytest
+```
+
+### Структура
+
+```
+services/collector/    збирач: GitHub REST API -> PostgreSQL (httpx, APScheduler)
+services/calculator/   обчислювач: правила ADR-001, формули DORA (APScheduler)
+services/web/          вебзастосунок і API (FastAPI, Jinja2)
+db/init/               схема БД, застосовується до порожнього тому
+proxy/Caddyfile        зворотний проксі
+docker-compose.yml     оркестрація локального середовища
+.env.example           шаблон конфігурації
+```
+
+## Мережі Docker Compose (ADR-003)
+
+```mermaid
+flowchart LR
+    subgraph host["Docker host · Compose project dorameter"]
+        direction LR
+        proxy["<b>proxy</b><br/>caddy:2.11-alpine<br/>uid 10002<br/>published 127.0.0.1:8080"]
+        fe{{"<b>frontend</b><br/>bridge"}}
+        web["<b>web</b><br/>dorameter/web<br/>uid 10001"]
+        calc["<b>calculator</b><br/>dorameter/calculator<br/>uid 10001"]
+        collector["<b>collector</b><br/>dorameter/collector<br/>uid 10001"]
+        be{{"<b>backend</b><br/>bridge<br/>internal: true"}}
+        eg{{"<b>egress</b><br/>bridge"}}
+        pg[("<b>postgres</b><br/>postgres:16-alpine<br/>:5432, not published<br/>volume pgdata")]
+    end
+    gh["<b>GitHub REST API</b><br/>[External System]<br/>api.github.com"]
+
+    proxy --- fe
+    fe --- web
+    web --- be
+    calc --- be
+    collector --- be
+    be --- pg
+    collector --- eg
+    eg -->|"HTTPS :443"| gh
+```
 
 ## Документація
 
@@ -112,10 +192,10 @@ flowchart TB
             direction TB
             subgraph vm["VM Standard_B2s · Ubuntu 24.04 LTS · Docker Engine + Compose"]
                 direction TB
-                proxy["<b>caddy</b><br/>:80, :443<br/>networks: frontend, backend"]
+                proxy["<b>caddy</b><br/>:80, :443<br/>network: frontend"]
                 grafana["<b>grafana</b> :3000<br/>networks: frontend, monitoring"]
-                web["<b>web</b> :8000<br/>networks: backend, monitoring"]
-                collector["<b>collector</b><br/>networks: backend, monitoring"]
+                web["<b>web</b> :8000<br/>networks: frontend, backend, monitoring"]
+                collector["<b>collector</b><br/>networks: backend, egress, monitoring"]
                 calc["<b>calculator</b><br/>networks: backend, monitoring"]
                 pg[("<b>postgres</b> :5432<br/>network: backend (internal)<br/>volume pgdata")]
                 prom["<b>prometheus</b> :9090<br/>+ node-exporter, cAdvisor<br/>network: monitoring"]

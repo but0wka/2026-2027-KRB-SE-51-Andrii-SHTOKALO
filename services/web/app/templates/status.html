@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Стан збору · DORA Meter{% endblock %}
+{% block content %}
+<h1>Стан збору даних</h1>
+<table class="narrow">
+  <tr><th>Останній цикл почався</th><td>{{ state.last_cycle_started or "—" }}</td></tr>
+  <tr><th>Останній цикл завершився</th><td>{{ state.last_cycle_finished or "—" }}</td></tr>
+  <tr><th>Залишок ліміту GitHub API</th><td>{{ state.rate_limit_remaining if state.rate_limit_remaining is not none else "—" }}</td></tr>
+  <tr><th>Ліміт відновиться</th><td>{{ state.rate_limit_reset or "—" }}</td></tr>
+</table>
+<h2>Репозиторії</h2>
+<table>
+  <thead><tr><th>Репозиторій</th><th>Останнє успішне опитування</th><th>Помилка</th></tr></thead>
+  <tbody>
+  {% for r in repos %}
+    <tr><td>{{ r.full_name }}</td><td>{{ r.last_synced_at or "—" }}</td><td class="error">{{ r.last_sync_error or "" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

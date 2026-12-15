@@ -1,0 +1,6 @@
+apscheduler==3.11.3
+fastapi==0.168.1
+prometheus-client==0.26.0
+psycopg-pool==3.3.4
+psycopg[binary]==3.3.10
+uvicorn==0.57.0

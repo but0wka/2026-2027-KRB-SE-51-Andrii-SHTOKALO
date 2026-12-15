@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import fmt, level_badge, period_switch %}
+{% block title %}{{ repo.full_name }} · DORA Meter{% endblock %}
+{% block content %}
+<h1>{{ repo.full_name }} {{ level_badge(level) }}</h1>
+{{ period_switch(days, periods, "/repos/" ~ repo.id) }}
+<div class="cards">
+  {% for key, title in [("deployment_frequency", "Частота розгортань"), ("lead_time_median_hours", "Час проходження змін, медіана"),
+                        ("lead_time_p90_hours", "Час проходження змін, p90"), ("change_failure_rate", "Частка невдалих змін"),
+                        ("time_to_restore_median_hours", "Час відновлення, медіана"), ("rework_rate", "Частка вимушених розгортань")] %}
+  <div class="card"><div class="muted small">{{ title }}</div><div class="value">{{ fmt(key, metrics.get(key)) }}</div>
+    <div>{{ level_badge(levels.get(key)) if levels.get(key) }}</div></div>
+  {% endfor %}
+</div>
+<p><a href="/repos/{{ repo.id }}/export.csv?days={{ days }}">Експорт у CSV</a></p>
+
+<h2>Розгортання за {{ days }} днів</h2>
+<table>
+  <thead><tr><th>Час (UTC)</th><th>Версія</th><th>Комітів</th><th>Статус</th><th>Ознака невдачі</th><th>Вимушене</th></tr></thead>
+  <tbody>
+  {% for d in deployments %}
+    <tr class="{{ 'failed' if d.is_failure }}">
+      <td>{{ d.deployed_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td><a href="{{ d.url }}">{{ d.tag or d.sha[:7] }}</a></td>
+      <td>{{ d.commits }}</td>
+      <td>{{ d.conclusion }}</td>
+      <td>{{ d.failure_reason or "" }}</td>
+      <td>{{ "так" if d.is_rework else "" }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">Розгортань за період немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Правило визначення розгортання (ADR-001)</h2>
+<form method="post" action="/repos/{{ repo.id }}/rules" class="add">
+  <select name="mode">
+    <option value="workflow" {{ "selected" if repo.mode == "workflow" }}>workflow</option>
+    <option value="release" {{ "selected" if repo.mode == "release" }}>release</option>
+  </select>
+  <input name="deploy_workflow" value="{{ repo.deploy_workflow }}">
+  <button>Змінити й переобчислити</button>
+</form>
+{% endblock %}

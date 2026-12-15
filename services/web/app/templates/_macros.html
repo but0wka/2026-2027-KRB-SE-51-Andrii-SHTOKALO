@@ -1,0 +1,19 @@
+{% macro fmt(metric, value) -%}
+  {%- if value is none or value is undefined -%}—
+  {%- elif metric == "deployment_frequency" -%}{{ "%.1f"|format(value * 7) }} / тиждень
+  {%- elif metric.endswith("_hours") -%}
+    {%- if value >= 48 -%}{{ "%.1f"|format(value / 24) }} дн{%- elif value < 1 -%}{{ "%.0f"|format(value * 60) }} хв{%- else -%}{{ "%.1f"|format(value) }} год{%- endif -%}
+  {%- elif metric.endswith("_rate") -%}{{ "%.0f"|format(value * 100) }} %
+  {%- else -%}{{ "%.0f"|format(value) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro level_badge(level) -%}
+  {%- if level -%}<span class="badge {{ level|lower }}">{{ level }}</span>{%- else -%}—{%- endif -%}
+{%- endmacro %}
+
+{% macro period_switch(days, periods, base) -%}
+<nav class="periods">
+  {% for p in periods %}<a href="{{ base }}?days={{ p }}" class="{{ 'active' if p == days }}">{{ p }} днів</a>{% endfor %}
+</nav>
+{%- endmacro %}

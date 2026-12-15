@@ -1,0 +1,33 @@
+# Only requirements.txt and app/ are needed to build the image.
+# Everything else is excluded from the build context.
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+
+# local environment and secrets
+.env
+.env.*
+.venv/
+venv/
+
+# Python caches and build leftovers
+**/__pycache__/
+**/*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# tests and tooling (they run in CI, not in the image)
+tests/
+requirements-dev.txt
+.pytest_cache/
+.coverage
+htmlcov/
+
+# logs and editor files
+*.log
+.idea/
+.vscode/
+.DS_Store
