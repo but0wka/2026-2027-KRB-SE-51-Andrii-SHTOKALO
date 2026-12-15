@@ -21,6 +21,12 @@ def main() -> None:
         log_config=None,
         access_log=True,
         timeout_graceful_shutdown=15,
+        # Behind Caddy (TLS on the server) links must keep the https scheme,
+        # so uvicorn takes X-Forwarded-Proto from the proxy. The port of the
+        # service is not published, only the proxy on the Docker network
+        # can reach it.
+        proxy_headers=True,
+        forwarded_allow_ips=os.environ.get("FORWARDED_ALLOW_IPS", "*"),
     )
 
 
