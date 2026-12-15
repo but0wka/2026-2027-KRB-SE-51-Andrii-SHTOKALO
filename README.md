@@ -1,5 +1,7 @@
 # DORA Meter
 
+[![CI](https://github.com/but0wka/2026-2027-KRB-SE-51-Andrii-SHTOKALO/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/but0wka/2026-2027-KRB-SE-51-Andrii-SHTOKALO/actions/workflows/ci.yml)
+
 Інструментальний засіб автоматизованого вимірювання метрик ефективності DevOps (DORA) для репозиторіїв програмного коду. Курсовий проєкт з дисципліни «Життєвий цикл ПЗ та DevOps-технології», ТНТУ.
 
 Сервіс за розкладом опитує GitHub REST API (workflow runs, коміти, релізи, issues) і обчислює для кожного доданого репозиторію частоту розгортань, час проходження змін, частку невдалих змін, час відновлення та частку вимушених розгортань.
@@ -10,7 +12,7 @@
 |---|---|---|
 | 1 | Вимоги, ЖЦ, C4, Deployment View, ADR-001/002 | `lab1` |
 | 2 | Контейнеризація: Dockerfile, Docker Compose, ADR-003 | `lab2` |
-| 3 | CI | — |
+| 3 | CI: ruff, hadolint, pytest, Trivy, образи в GHCR, ADR-004 | `lab3` |
 | 4 | Terraform + Ansible | — |
 | 5 | CD + моніторинг | — |
 
@@ -51,7 +53,7 @@ docker compose exec calculator python -c "import socket; socket.create_connectio
 # процеси працюють не від root
 docker compose exec web id                                 # uid=10001(app)
 
-# тести формул обчислювача
+# тести обчислювача (покриття перевіряється автоматично)
 cd services/calculator && pip install -r requirements-dev.txt && python -m pytest
 ```
 
@@ -63,8 +65,43 @@ services/calculator/   обчислювач: правила ADR-001, форму�
 services/web/          вебзастосунок і API (FastAPI, Jinja2)
 db/init/               схема БД, застосовується до порожнього тому
 proxy/Caddyfile        зворотний проксі
+.github/workflows/     CI-конвеєр (ЛР3)
+ruff.toml              правила лінтера і форматера Python
 docker-compose.yml     оркестрація локального середовища
 .env.example           шаблон конфігурації
+```
+
+## Безперервна інтеграція (ЛР3)
+
+Кожен Pull Request у `main` і кожен push у `main` запускає [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Робота з гілками описана в [CONTRIBUTING.md](CONTRIBUTING.md) (GitHub Flow), рішення зафіксовано в [ADR-004](docs/architecture/adr/ADR-004-ci-platform-versioning-quality-gates.md).
+
+```mermaid
+flowchart LR
+    pr["Pull Request / push to main"] --> lp["Lint Python<br/>ruff"]
+    pr --> lc["Lint Dockerfiles, Compose<br/>hadolint"]
+    pr --> t["Test x3<br/>pytest, coverage ≥ 80%"]
+    pr --> s["Security<br/>Trivy fs: SCA, secrets"]
+    lp --> b["Build x3<br/>Buildx + Trivy image"]
+    lc --> b
+    t --> b
+    s --> b
+    b -->|"push to main only"| ghcr[("GHCR<br/>sha-&lt;commit&gt;, main")]
+    tag["git tag lab3 / v1.2.3"] -->|"retag, no rebuild"| ghcr
+```
+
+Образи: `ghcr.io/but0wka/2026-2027-krb-se-51-andrii-shtokalo/{collector,calculator,web}`. Запуск перевіреного образу без перезбирання:
+
+```bash
+IMAGE_TAG=sha-<7 символів коміту> docker compose pull collector calculator web
+IMAGE_TAG=sha-<7 символів коміту> docker compose up -d --no-build
+```
+
+Ті самі перевірки локально:
+
+```bash
+pip install ruff==0.17.7 && ruff check . && ruff format --check .
+cd services/collector && pip install -r requirements-dev.txt && python -m pytest
+trivy fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed .
 ```
 
 ## Мережі Docker Compose (ADR-003)
@@ -100,6 +137,7 @@ flowchart LR
 - [Життєвий цикл і методологія](docs/requirements/process.md)
 - [Модель архітектури (Structurizr DSL)](docs/architecture/workspace.dsl)
 - [Журнал ADR](docs/architecture/adr/README.md)
+- [Робота з гілками і Branch Protection](CONTRIBUTING.md)
 
 Перевірити модель: `structurizr-cli validate -workspace docs/architecture/workspace.dsl`
 

@@ -103,6 +103,7 @@ def _get_repo(conn, repo_id: int) -> dict:
 
 # ---------- pages ----------
 
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request, days: int = 30, error: str | None = None):
     days = _period(days)
@@ -111,8 +112,9 @@ def index(request: Request, days: int = 30, error: str | None = None):
         for repo in repos:
             repo["metrics"] = _latest_metrics(conn, repo["id"], days)
             repo["level"] = overall_level(repo["metrics"])
-    return templates.TemplateResponse(request, "index.html",
-                                      {"repos": repos, "days": days, "periods": PERIODS, "error": error})
+    return templates.TemplateResponse(
+        request, "index.html", {"repos": repos, "days": days, "periods": PERIODS, "error": error}
+    )
 
 
 @app.post("/repos")
@@ -145,11 +147,14 @@ def change_rules(repo_id: int, mode: str = Form(...), deploy_workflow: str = For
         raise HTTPException(status_code=422, detail="Invalid rule")
     with pool.connection() as conn:
         _get_repo(conn, repo_id)
-        conn.execute("UPDATE repository SET mode = %s, deploy_workflow = %s, last_synced_at = NULL WHERE id = %s",
-                     (mode, deploy_workflow, repo_id))
+        conn.execute(
+            "UPDATE repository SET mode = %s, deploy_workflow = %s, last_synced_at = NULL WHERE id = %s",
+            (mode, deploy_workflow, repo_id),
+        )
         # Collected events depend on the rule: drop them so the collector imports them again (US-03).
         for table in ("deployment", "http_cache", "metric_snapshot", "incident"):
-            conn.execute(f"DELETE FROM {table} WHERE repo_id = %s", (repo_id,))
+            # table names come from the fixed tuple above, never from user input
+            conn.execute(f"DELETE FROM {table} WHERE repo_id = %s", (repo_id,))  # noqa: S608
     return RedirectResponse(f"/repos/{repo_id}", status_code=303)
 
 
@@ -166,10 +171,19 @@ def repo_page(request: Request, repo_id: int, days: int = 30):
             (repo_id, days),
         ).fetchall()
     levels = {m: metric_level(m, v) for m, v in metrics.items()}
-    return templates.TemplateResponse(request, "repo.html", {
-        "repo": repo, "metrics": metrics, "levels": levels, "level": overall_level(metrics),
-        "deployments": deployments, "days": days, "periods": PERIODS,
-    })
+    return templates.TemplateResponse(
+        request,
+        "repo.html",
+        {
+            "repo": repo,
+            "metrics": metrics,
+            "levels": levels,
+            "level": overall_level(metrics),
+            "deployments": deployments,
+            "days": days,
+            "periods": PERIODS,
+        },
+    )
 
 
 @app.get("/repos/{repo_id}/export.csv")
@@ -186,11 +200,22 @@ def export_csv(repo_id: int, days: int = 30):
     writer = csv.writer(buffer)
     writer.writerow(["repository", "metric", "period_start", "period_end", "value", "computed_at"])
     for row in rows:
-        writer.writerow([repo["full_name"], row["metric"], row["period_start"].isoformat(),
-                         row["period_end"].isoformat(), row["value"], row["computed_at"].isoformat()])
+        writer.writerow(
+            [
+                repo["full_name"],
+                row["metric"],
+                row["period_start"].isoformat(),
+                row["period_end"].isoformat(),
+                row["value"],
+                row["computed_at"].isoformat(),
+            ]
+        )
     filename = f"dora-{repo['full_name'].replace('/', '-')}-{days}d.csv"
-    return Response(buffer.getvalue().encode("utf-8"), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+    return Response(
+        buffer.getvalue().encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.get("/status", response_class=HTMLResponse)
@@ -204,6 +229,7 @@ def status_page(request: Request):
 
 
 # ---------- JSON API and operations ----------
+
 
 @app.get("/api/repos")
 def api_repos(days: int = 30):

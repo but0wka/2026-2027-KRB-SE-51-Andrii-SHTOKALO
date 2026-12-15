@@ -24,7 +24,7 @@ def metric_level(metric: str, value: float | None) -> str | None:
         return None
     bounds = THRESHOLDS[metric]
     higher_is_better = metric == "deployment_frequency"
-    for level, bound in zip(LEVELS, bounds):
+    for level, bound in zip(LEVELS, bounds, strict=False):  # LEVELS has one more item: "Low"
         if (value >= bound) if higher_is_better else (value <= bound):
             return level
     return "Low"

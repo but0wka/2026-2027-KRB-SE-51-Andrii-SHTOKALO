@@ -1,6 +1,6 @@
 """Control set of deployments checked by hand (NFR-06). Run: python -m pytest"""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -8,7 +8,7 @@ from app.formulas import compute_all, percentile
 from app.model import Commit, Deployment, Incident
 from app.rules import classify
 
-T0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 def h(hours: float) -> datetime:
@@ -29,7 +29,7 @@ def test_percentile_matches_percentile_cont():
 def test_workflow_mode_control_set():
     deps = [
         Deployment(1, h(10), True, [commit("aaa1111", 0), commit("bbb2222", 4)]),
-        Deployment(2, h(30), False, [commit("ccc3333", 20)]),           # failed run
+        Deployment(2, h(30), False, [commit("ccc3333", 20)]),  # failed run
         Deployment(3, h(36), True, [commit("ccc3333", 20), commit("ddd4444", 33)]),
         Deployment(4, h(60), True, [commit("eee5555", 50, "Revert x\n\nThis reverts commit ddd4444.")]),
     ]
@@ -46,7 +46,7 @@ def test_workflow_mode_control_set():
     assert m["deployment_frequency"] == pytest.approx(0.3)  # 3 successful / 10 days
     # lead times: 10, 6, 16, 3, 10 hours -> median 10
     assert m["lead_time_median_hours"] == 10
-    assert m["change_failure_rate"] == 0.75                    # 3 of 4
+    assert m["change_failure_rate"] == 0.75  # 3 of 4
     # restore: dep 2 -> none ok after it except 3 (failure) and 4 (failure) -> none
     assert m["time_to_restore_median_hours"] is None
     assert m["rework_rate"] == pytest.approx(1 / 3)
@@ -66,7 +66,7 @@ def test_restore_time_after_failed_run():
 def test_release_mode_patch_release_marks_failure():
     deps = [
         Deployment(1, h(0), True, tag="v1.4.0"),
-        Deployment(2, h(48), True, tag="v1.4.1"),      # patch 2 days later -> 1.4.0 failed
+        Deployment(2, h(48), True, tag="v1.4.1"),  # patch 2 days later -> 1.4.0 failed
         Deployment(3, h(24 * 20), True, tag="v1.5.0"),
         Deployment(4, h(24 * 30), True, tag="v1.5.1"),  # patch 10 days later -> outside window
     ]

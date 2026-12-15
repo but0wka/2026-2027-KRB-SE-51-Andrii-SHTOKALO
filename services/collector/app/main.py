@@ -7,7 +7,7 @@ HTTP endpoints are only for operations: /health (Docker healthcheck) and
 import logging
 import threading
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
@@ -35,7 +35,7 @@ async def lifespan(_: FastAPI):
         "interval",
         minutes=settings.interval_minutes,
         args=(pool, gh, settings, stop),
-        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=5),
+        next_run_time=datetime.now(UTC) + timedelta(seconds=5),
         max_instances=1,
         coalesce=True,
         id="collect",

@@ -3,7 +3,7 @@
 import logging
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from prometheus_client import Counter, Gauge, Histogram
 from psycopg import Connection
@@ -48,8 +48,13 @@ def _load(conn: Connection, repo_id: int) -> tuple[list[Deployment], list[Incide
         commits[row["deployment_id"]].append(Commit(row["sha"], row["committed_at"], row["message"]))
 
     deployments = [
-        Deployment(id=row["id"], deployed_at=row["deployed_at"], succeeded=row["conclusion"] == "success",
-                   commits=commits[row["id"]], tag=row["tag"])
+        Deployment(
+            id=row["id"],
+            deployed_at=row["deployed_at"],
+            succeeded=row["conclusion"] == "success",
+            commits=commits[row["id"]],
+            tag=row["tag"],
+        )
         for row in conn.execute(
             "SELECT id, deployed_at, conclusion, tag FROM deployment WHERE repo_id = %s ORDER BY deployed_at",
             (repo_id,),
@@ -73,7 +78,7 @@ def recalculate_repository(conn: Connection, repo: dict, settings: Settings) -> 
         )
 
     # Periods end at the end of the current UTC day, so there is one snapshot per day.
-    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     period_end = today + timedelta(days=1)
     rows = []
     for days in settings.periods:

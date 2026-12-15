@@ -1,0 +1,236 @@
+# DORA Meter: continuous integration (lab 3, ADR-004).
+#
+# Quality gates run in parallel; the image is built only when all of them pass
+# (Fail Fast). On pull requests images are built and scanned but not published.
+# On push to main they are published to GHCR with an immutable sha-<short> tag.
+# A git tag (lab3, v1.2.3) does not rebuild anything: the already tested image
+# of that commit gets one more tag (Build Once, Deploy Anywhere).
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["lab*", "v*.*.*"]
+  workflow_dispatch:
+
+# Least privilege: every job can only read the code unless it asks for more.
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the outdated run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  RUFF_VERSION: "0.17.7"
+  HADOLINT_IMAGE: ghcr.io/hadolint/hadolint:v2.16.1
+  TRIVY_VERSION: v0.77.0
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  # ---------------------------------------------------------------- quality
+  lint-python:
+    name: Lint Python (ruff)
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ruff.toml
+      - run: pip install "ruff==${RUFF_VERSION}"
+      - name: Style, bugs and security rules (ruff check)
+        run: ruff check --output-format=github .
+      - name: Formatting (ruff format)
+        run: ruff format --check --diff .
+
+  lint-configs:
+    name: Lint Dockerfiles and Compose
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: hadolint
+        run: |
+          for f in services/*/Dockerfile; do
+            echo "::group::$f"
+            docker run --rm -i "$HADOLINT_IMAGE" hadolint --failure-threshold info - < "$f"
+            echo "::endgroup::"
+          done
+      - name: docker compose config
+        env:
+          POSTGRES_PASSWORD: ci-only-placeholder
+        run: docker compose config --quiet
+
+  test:
+    name: Test (${{ matrix.service }})
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [collector, calculator, web]
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: services/${{ matrix.service }}/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: pytest (coverage gate 80 %)
+        run: python -m pytest --junitxml=test-results.xml
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          s = ET.parse("test-results.xml").getroot().find("testsuite")
+          print(f"### ${{ matrix.service }}: {s.get('tests')} tests, {s.get('failures')} failed, {s.get('errors')} errors")
+          EOF
+
+  # --------------------------------------------------------------- security
+  security:
+    name: Security scan (Trivy fs)
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+      - name: Date for the vulnerability DB cache
+        id: date
+        run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Vulnerability DB cache (one download per day)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.date.outputs.today }}
+          restore-keys: trivy-db-
+      - name: Dependencies (SCA), secrets and Dockerfile misconfigurations
+        run: >-
+          trivy fs --no-progress
+          --scanners vuln,secret,misconfig
+          --severity HIGH,CRITICAL --ignore-unfixed
+          --exit-code 1 .
+
+  # ------------------------------------------------------- build and publish
+  build:
+    name: Build, scan & push (${{ matrix.service }})
+    needs: [lint-python, lint-configs, test, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # only this job may push to GHCR
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [collector, calculator, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+      - name: Tags and OCI labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.name }}
+          flavor: latest=false
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=ref,event=pr
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build image (layer cache in GitHub Actions)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: services/${{ matrix.service }}
+          load: true
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          cache: true
+      - name: Date for the vulnerability DB cache
+        id: date
+        run: echo "today=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+      - name: Vulnerability DB cache (one download per day)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.date.outputs.today }}
+          restore-keys: trivy-db-
+      - name: Scan image (OS packages and Python libraries)
+        run: >-
+          trivy image --no-progress
+          --severity HIGH,CRITICAL --ignore-unfixed
+          --exit-code 1
+          "${{ steps.image.outputs.name }}:${{ steps.meta.outputs.version }}"
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the scanned image
+        if: github.event_name != 'pull_request'
+        run: |
+          docker push --all-tags "${{ steps.image.outputs.name }}"
+          {
+            echo "### ${{ matrix.service }}"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            docker image inspect --format '{{index .RepoDigests 0}}' "${{ steps.image.outputs.name }}:${{ steps.meta.outputs.version }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # -------------------------------------------- release tag: promote, no rebuild
+  promote:
+    name: Tag release images
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Add the release tag to the images built from this commit
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          for service in collector calculator web; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
+            source="$image:sha-${GITHUB_SHA::7}"
+            docker buildx imagetools inspect "$source" > /dev/null   # fails if main never built this commit
+            docker buildx imagetools create --tag "$image:$RELEASE_TAG" "$source"
+            echo "$source -> $image:$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -1,0 +1,5 @@
+# Test dependencies (CI and local runs); not installed into the Docker image.
+-r requirements.txt
+pytest==9.2.0
+pytest-cov==7.1.0
+httpx==0.29.0  # FastAPI TestClient
