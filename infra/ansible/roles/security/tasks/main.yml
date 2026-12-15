@@ -1,0 +1,62 @@
+---
+- name: Install firewall and intrusion prevention packages
+  ansible.builtin.apt:
+    name:
+      - ufw
+      - fail2ban
+      - python3-systemd
+    state: present
+
+# SSH is allowed before the firewall is switched on, otherwise Ansible would
+# cut off its own connection. "limit" also blocks an address that opens more
+# than 6 connections in 30 seconds.
+- name: Allow SSH with rate limiting
+  community.general.ufw:
+    rule: limit
+    port: "{{ security_ssh_port | string }}"
+    proto: tcp
+    comment: SSH (Ansible, admin)
+
+- name: Allow web traffic
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+    comment: Web (Caddy)
+  loop: "{{ security_allowed_tcp_ports }}"
+
+- name: Deny all other incoming traffic and enable the firewall
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming
+
+- name: Allow outgoing traffic (image pulls, GitHub API, updates)
+  community.general.ufw:
+    policy: allow
+    direction: outgoing
+
+- name: Harden the SSH server
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-dorameter.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload ssh
+
+- name: Configure fail2ban jail for SSH
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Start fail2ban and enable it at boot
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: started
+    enabled: true

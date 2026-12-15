@@ -1,0 +1,20 @@
+---
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+# Packages from the Ubuntu archive that conflict with Docker CE
+docker_conflicting_packages:
+  - docker.io
+  - docker-compose
+  - docker-compose-v2
+  - docker-doc
+  - podman-docker
+docker_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+docker_users: []
+docker_log_max_size: 10m
+docker_log_max_file: 3

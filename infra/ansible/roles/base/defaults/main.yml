@@ -1,0 +1,9 @@
+---
+base_timezone: Etc/UTC
+base_packages:
+  - ca-certificates
+  - curl
+  - unattended-upgrades
+  - python3-apt
+# Apply pending updates and reboot when the kernel or libc was updated
+base_reboot_if_required: true
