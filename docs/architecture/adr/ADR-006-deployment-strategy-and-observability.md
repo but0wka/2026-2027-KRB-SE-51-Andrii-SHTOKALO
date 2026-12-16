@@ -79,7 +79,7 @@
 **Стек спостережуваності** (`docker-compose.monitoring.yml`, усі версії закріплені):
 
 - Prometheus збирає кожні 15 с дев'ять цілей: себе, `node-exporter`, `cadvisor`, `web`, `collector`, `calculator`, `grafana`, `loki`, `alloy`. Порт 9090 опубліковано лише на `127.0.0.1` (SSH-тунель).
-- Методології: **RED** для `web` (`http_requests_total`, `http_request_duration_seconds` з межею бакета 0,3 с), **USE** для хоста (CPU, RAM, load average, диск, мережа). SLI як recording rules у `monitoring/prometheus/rules/sli.yml`.
+- Методології: **RED** для `web` (`http_requests_total`, `http_request_duration_seconds` з межею бакета 0,3 с), **USE** для хоста (CPU, RAM, load average, диск; мережевий трафік рахується як сума трафіку контейнерів з cAdvisor, бо Node Exporter у мережі-мості бачить лише власний інтерфейс). SLI як recording rules у `monitoring/prometheus/rules/sli.yml`.
 - Grafana доступна через Caddy на `https://<домен>/grafana/` з власним входом. Датасорси, дашборд «DORA Meter: service overview», шаблон повідомлення, контакт Telegram і правила створюються з файлів репозиторію.
 - Алерти: `ServiceDown` (critical, `up == 0` 30 с), `HighErrorRate` (5xx > 5 %, 2 хв), `LatencySLOBreach` (p95 > 300 мс, 5 хв), `HostHighCPU` (> 85 %, 2 хв), `HostDiskAlmostFull` (> 85 %, 5 хв). Політика групує сповіщення і повторює їх раз на 4 год, щоб не виникала втома від сповіщень.
 

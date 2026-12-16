@@ -62,6 +62,8 @@
         src: release.env.j2
         dest: "{{ app_user_dir }}/release.env"
         mode: "0644"
+      vars:
+        app_deploy_release_tag: "{{ image_tag }}"
 
     - name: Pull the images and recreate the changed containers
       community.docker.docker_compose_v2:
@@ -129,8 +131,10 @@
             src: release.env.j2
             dest: "{{ app_user_dir }}/release.env"
             mode: "0644"
+          # image_tag comes from -e and extra vars win over task vars, so the
+          # template reads its own variable
           vars:
-            image_tag: "{{ app_deploy_previous_tag }}"
+            app_deploy_release_tag: "{{ app_deploy_previous_tag }}"
 
         - name: Start the previous release
           community.docker.docker_compose_v2:
