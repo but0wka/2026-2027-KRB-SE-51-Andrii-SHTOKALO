@@ -1,0 +1,74 @@
+@startuml packages
+!include style.iuml
+skinparam defaultFontSize 16
+skinparam packageStyle folder
+skinparam nodesep 18
+skinparam ranksep 34
+
+package "services/web" as W {
+  package "app.main" as Wmain {
+  }
+  package "app.levels" as Wlev {
+  }
+  package "templates" as Wtpl {
+  }
+}
+package "services/collector" as C {
+  package "app.main" as Cmain {
+  }
+  package "app.sync" as Csync {
+  }
+  package "app.github" as Cgh {
+  }
+}
+package "services/calculator" as K {
+  package "app.main" as Kmain {
+  }
+  package "app.job" as Kjob {
+  }
+  package "app.rules" as Krules {
+  }
+  package "app.formulas" as Kform {
+  }
+  package "app.model" as Kmodel {
+  }
+}
+package "infrastructure modules\n(a copy in every service)" as S {
+  package "config" as Sconf {
+  }
+  package "db" as Sdb {
+  }
+  package "logs" as Slogs {
+  }
+}
+package "db/init" as D {
+  package "001_schema.sql" as Dschema {
+  }
+}
+package "third-party libraries:\nfastapi, httpx, psycopg,\napscheduler, prometheus_client" as T {
+}
+
+Wmain ..> Wlev
+Wmain ..> Wtpl
+Cmain ..> Csync
+Csync ..> Cgh
+Kmain ..> Kjob
+Kjob ..> Krules
+Kjob ..> Kform
+Krules ..> Kmodel
+Kform ..> Kmodel
+
+Wlev -[hidden]down- Sconf
+Wtpl -[hidden]down- Slogs
+Sdb -[hidden]down- T
+Sdb -[hidden]right- Dschema
+
+W ..> S : <<import>>
+C ..> S : <<import>>
+K ..> S : <<import>>
+S ..> D : <<SQL>>
+S ..> T : <<use>>
+Wmain ..> T
+Cgh ..> T
+Kjob ..> T
+@enduml

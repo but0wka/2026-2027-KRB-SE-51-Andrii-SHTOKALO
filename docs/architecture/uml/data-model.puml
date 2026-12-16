@@ -1,0 +1,94 @@
+@startuml data-model
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ClassAttributeFontSize 14
+skinparam nodesep 30
+skinparam ranksep 45
+skinparam linetype ortho
+hide circle
+hide empty members
+skinparam classAttributeIconSize 0
+
+entity "repository" as repository {
+  * id : bigserial <<PK>>
+  --
+  * full_name : text <<UQ>>
+  * mode : text {workflow, release}
+  * deploy_workflow : text
+  default_branch : text
+  * created_at : timestamptz
+  last_synced_at : timestamptz
+  last_sync_error : text
+}
+entity "deployment" as deployment {
+  * id : bigserial <<PK>>
+  --
+  * repo_id : bigint <<FK>>
+  * source : text {workflow_run, release}
+  * external_id : bigint
+  * sha : text
+  tag : text
+  * deployed_at : timestamptz
+  * conclusion : text
+  url : text
+  * commits_loaded : boolean
+  is_failure : boolean
+  failure_reason : text
+  is_rework : boolean
+  ..
+  UQ (repo_id, source, external_id)
+}
+entity "git_commit" as git_commit {
+  * repo_id : bigint <<PK, FK>>
+  * sha : text <<PK>>
+  --
+  * committed_at : timestamptz
+  * message : text
+}
+entity "deployment_commit" as deployment_commit {
+  * deployment_id : bigint <<PK, FK>>
+  * sha : text <<PK>>
+  --
+  * repo_id : bigint <<FK>>
+}
+entity "incident" as incident {
+  * repo_id : bigint <<PK, FK>>
+  * number : integer <<PK>>
+  --
+  * title : text
+  * created_at : timestamptz
+  closed_at : timestamptz
+}
+entity "metric_snapshot" as metric_snapshot {
+  * repo_id : bigint <<PK, FK>>
+  * metric : text <<PK>>
+  * period_start : timestamptz <<PK>>
+  * period_end : timestamptz <<PK>>
+  --
+  * period_days : integer
+  value : double precision
+  * computed_at : timestamptz
+}
+entity "http_cache" as http_cache {
+  * repo_id : bigint <<PK, FK>>
+  * url : text <<PK>>
+  --
+  * etag : text
+}
+entity "collector_state" as collector_state {
+  * id : smallint <<PK>> (= 1)
+  --
+  last_cycle_started : timestamptz
+  last_cycle_finished : timestamptz
+  rate_limit_remaining : integer
+  rate_limit_reset : timestamptz
+}
+
+repository ||--o{ deployment
+repository ||--o{ git_commit
+repository ||--o{ incident
+repository ||---o{ metric_snapshot
+repository ||---o{ http_cache
+deployment ||--o{ deployment_commit
+git_commit ||--o{ deployment_commit
+@enduml
