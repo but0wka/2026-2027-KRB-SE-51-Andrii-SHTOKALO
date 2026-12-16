@@ -9,8 +9,8 @@ flowchart LR
         end
         subgraph exp["Exporters"]
             direction TB
-            node["<b>Node Exporter</b><br/>host: CPU, RAM,<br/>disk, network"]
-            cadv["<b>cAdvisor</b><br/>cgroups of<br/>every container"]
+            node["<b>Node Exporter</b><br/>host: CPU, RAM,<br/>load, disk"]
+            cadv["<b>cAdvisor</b><br/>cgroups of every<br/>container, traffic"]
         end
         prom[("<b>Prometheus</b><br/>scrape every 15 s,<br/>SLI recording rules")]
         alloy["<b>Grafana Alloy</b><br/>container stdout<br/>via Docker API"]
