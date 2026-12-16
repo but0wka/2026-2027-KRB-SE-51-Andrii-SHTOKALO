@@ -14,7 +14,7 @@ groups:
       # Errors: share of 5xx responses (RED); NFR-01: below 1 %
       - record: sli:http_errors:ratio_rate5m
         expr: |
-          sum(rate(http_requests_total{job="web",route!~"/health|/metrics",status=~"5.."}[5m]))
+          (sum(rate(http_requests_total{job="web",route!~"/health|/metrics",status=~"5.."}[5m])) or vector(0))
           /
           sum(rate(http_requests_total{job="web",route!~"/health|/metrics"}[5m]))
 
