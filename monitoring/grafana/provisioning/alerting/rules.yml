@@ -6,7 +6,8 @@
 #   LatencySLOBreach   warning   p95 latency > 300 ms for 5 min (NFR-01)
 #   HostHighCPU        warning   CPU > 85 % for 2 min
 #   HostDiskAlmostFull warning   disk > 85 % for 5 min
-# "$$" is a literal "$" in provisioning files.
+# Grafana does not expand environment variables in rule annotations, so the
+# template variables are written with a single "$" ($labels, $values).
 apiVersion: 1
 groups:
 - orgId: 1
@@ -48,8 +49,8 @@ groups:
       severity: critical
       system: dorameter
     annotations:
-      summary: Сервіс {{ $$labels.job }} не відповідає Prometheus
-      description: 'Prometheus не може отримати /metrics від {{ $$labels.instance }} понад 30 с: контейнер зупинений, перезапускається або завис. NFR-08: падіння виявляється не пізніше ніж за 2 хв.'
+      summary: Сервіс {{ $labels.job }} не відповідає Prometheus
+      description: 'Prometheus не може отримати /metrics від {{ $labels.instance }} понад 30 с: контейнер зупинений, перезапускається або завис. NFR-08: падіння виявляється не пізніше ніж за 2 хв.'
     isPaused: false
 - orgId: 1
   name: slo
@@ -91,7 +92,7 @@ groups:
       system: dorameter
     annotations:
       summary: Частка відповідей 5xx вебзастосунку понад 5 %
-      description: 'Поточна частка помилок {{ humanizePercentage $$values.A.Value }} за 5 хв. SLO (NFR-01): менше 1 %.'
+      description: 'Поточна частка помилок {{ with $values.A }}{{ humanizePercentage .Value }}{{ end }} за 5 хв. SLO (NFR-01): менше 1 %.'
     isPaused: false
   - uid: dorameter-latency-p95
     title: LatencySLOBreach
@@ -128,7 +129,7 @@ groups:
       system: dorameter
     annotations:
       summary: p95 часу відповіді понад 300 мс
-      description: 'p95 = {{ humanizeDuration $$values.A.Value }} протягом 5 хв. SLO (NFR-01): не більше 300 мс.'
+      description: 'p95 = {{ with $values.A }}{{ humanizeDuration .Value }}{{ end }} протягом 5 хв. SLO (NFR-01): не більше 300 мс.'
     isPaused: false
 - orgId: 1
   name: host
@@ -170,7 +171,7 @@ groups:
       system: dorameter
     annotations:
       summary: Завантаження CPU сервера понад 85 %
-      description: CPU = {{ humanize $$values.A.Value }} % протягом 2 хв.
+      description: CPU = {{ with $values.A }}{{ humanize .Value }}{{ end }} % протягом 2 хв.
     isPaused: false
   - uid: dorameter-host-disk
     title: HostDiskAlmostFull
@@ -207,5 +208,5 @@ groups:
       system: dorameter
     annotations:
       summary: Диск сервера заповнений понад 85 %
-      description: Зайнято {{ humanize $$values.A.Value }} % кореневої файлової системи.
+      description: Зайнято {{ with $values.A }}{{ humanize .Value }}{{ end }} % кореневої файлової системи.
     isPaused: false

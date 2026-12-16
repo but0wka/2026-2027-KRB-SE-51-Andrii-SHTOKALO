@@ -1,5 +1,4 @@
-# Text of the Telegram notification. "$$" is a literal "$" in provisioning
-# files (a single "$" would be read as an environment variable).
+# Text of the Telegram notification (Go template, no "$" variables used).
 apiVersion: 1
 
 templates:
