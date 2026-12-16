@@ -108,11 +108,16 @@
         quiet: true
       when: app_deploy_check_version | bool
 
+    # A restarted Grafana needs up to a minute for migrations and provisioning
     - name: "Smoke test: dashboard page and Grafana answer 200 OK"
       ansible.builtin.uri:
         url: "https://{{ app_domain }}{{ item }}"
         status_code: 200
       loop: [/, /grafana/api/health]
+      register: app_deploy_pages
+      until: app_deploy_pages.status == 200
+      retries: 20
+      delay: 6
       delegate_to: localhost
 
   rescue:
