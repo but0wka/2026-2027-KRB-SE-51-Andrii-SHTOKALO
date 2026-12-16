@@ -16,6 +16,8 @@
 | 4 | IaC: Terraform (Azure VNet, NSG, VM), Ansible (Docker, ufw, fail2ban), ADR-005 | `lab4` |
 | 5 | CD (OIDC, Ansible, smoke-тест, відкат), Prometheus, Grafana, Loki, алерти в Telegram, k6, ADR-006 | `lab5` |
 
+Пояснювальна записка курсового проєкту та її вихідні тексти – у [docs/coursework](docs/coursework/README.md), діаграми UML і C4 у PlantUML – у [docs/architecture/uml](docs/architecture/uml).
+
 ## Запуск локального середовища
 
 Потрібні Docker Engine 24+ (або Docker Desktop) з плагіном Docker Compose v2.
@@ -166,6 +168,8 @@ flowchart LR
 - [Життєвий цикл і методологія](docs/requirements/process.md)
 - [Модель архітектури (Structurizr DSL)](docs/architecture/workspace.dsl)
 - [Журнал ADR](docs/architecture/adr/README.md)
+- [Діаграми UML і C4 (PlantUML)](docs/architecture/uml)
+- [Пояснювальна записка курсового проєкту](docs/coursework/README.md)
 - [Робота з гілками і Branch Protection](CONTRIBUTING.md)
 
 Перевірити модель: `structurizr-cli validate -workspace docs/architecture/workspace.dsl`
