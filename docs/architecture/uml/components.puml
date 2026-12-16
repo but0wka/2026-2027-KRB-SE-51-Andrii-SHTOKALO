@@ -1,0 +1,46 @@
+@startuml components
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ArrowFontSize 14
+skinparam nodesep 45
+skinparam ranksep 38
+
+actor "Browser" as browser
+component "Caddy\nreverse proxy" as proxy
+interface "HTTPS" as https
+interface "UI, CSV,\nREST" as ui
+component "web" as web
+component "collector" as collector
+component "calculator" as calc
+interface "metrics" as wm
+interface "metrics" as cm
+interface "metrics" as km
+interface "SQL" as sql
+database "PostgreSQL 16" as db
+interface "REST + ETag" as rest
+cloud "GitHub API" as gh
+component "Prometheus" as prom
+component "Grafana" as grafana
+
+browser .down.> https
+https -down- proxy
+proxy .down.> ui
+ui -down- web
+grafana .down.> prom : PromQL
+proxy .right.> grafana : /grafana
+prom .down.> wm
+prom .down.> cm
+prom .down.> km
+wm -down- web
+cm -down- collector
+km -down- calc
+web .down.> sql
+collector .down.> sql
+calc .down.> sql
+sql -down- db
+collector .down.> rest
+rest -down- gh
+web -[hidden]right- collector
+collector -[hidden]right- calc
+db -[hidden]right- gh
+@enduml

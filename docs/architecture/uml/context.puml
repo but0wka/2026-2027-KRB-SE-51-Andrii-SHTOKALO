@@ -1,0 +1,20 @@
+@startuml context
+!include <C4/C4_Context>
+skinparam dpi 220
+skinparam defaultFontName "DejaVu Sans"
+skinparam defaultFontSize 16
+LAYOUT_LEFT_RIGHT()
+HIDE_STEREOTYPE()
+
+Person(lead, "Team Lead / Developer", "Analyses speed and stability of software delivery")
+Person(admin, "Administrator", "Operates the instance, watches sync and alerts")
+System(dora, "DORA Meter", "Collects delivery events and calculates DORA metrics per repository")
+System_Ext(gh, "GitHub", "REST API: workflow runs, commits, releases, issues; OAuth 2.0")
+System_Ext(tg, "Telegram", "Delivers alert notifications")
+
+Rel(lead, dora, "Views and compares metrics, exports CSV", "HTTPS")
+Rel(admin, dora, "Manages repositories, views Grafana", "HTTPS")
+Rel(dora, gh, "Polls event history every 10 min", "HTTPS, REST/JSON, ETag")
+Rel(dora, tg, "Sends alerts from Grafana", "HTTPS, Bot API")
+Rel_U(tg, admin, "Notifies")
+@enduml

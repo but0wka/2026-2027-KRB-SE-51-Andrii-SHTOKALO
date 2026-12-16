@@ -1,0 +1,37 @@
+@startuml collection-activity
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ActivityFontSize 15
+skinparam ArrowFontSize 13
+
+|Collector|
+start
+:APScheduler fires the job\n(every 10 min, max 1 instance);
+:Mark cycle start in collector_state;
+:Read the list of tracked repositories;
+while (Next repository and no shutdown?) is (yes)
+  :Open a transaction for the repository;
+  :GET /repos/{name}\n(default branch);
+  if (Mode of the repository?) then (workflow)
+    :Conditional GET of workflow runs\n(If-None-Match: stored ETag);
+  else (release)
+    :Conditional GET of releases\n(If-None-Match: stored ETag);
+  endif
+  if (HTTP 304 Not Modified?) then (yes)
+    :Skip the list, quota not spent;
+  else (no)
+    :Follow Link: rel="next" pages;
+    :Upsert deployments\n(ON CONFLICT DO UPDATE);
+    :Save the new ETag;
+  endif
+  :Load commits of new deployments\n(compare previous...current SHA);
+  :Upsert issues labelled "incident";
+  if (Error?) then (yes)
+    :Roll back the transaction,\nwrite last_sync_error;
+  else (no)
+    :Commit, set last_synced_at;
+  endif
+endwhile (no)
+:Save rate limit and cycle end\nin collector_state;
+stop
+@enduml

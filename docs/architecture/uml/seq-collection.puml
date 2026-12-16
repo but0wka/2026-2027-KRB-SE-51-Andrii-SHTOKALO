@@ -1,0 +1,40 @@
+@startuml seq-collection
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ArrowFontSize 14
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+autonumber
+
+participant "APScheduler" as sch
+participant "sync" as sync
+participant "GitHubClient" as gh
+database "PostgreSQL" as db
+participant "GitHub\nREST API" as api
+
+sch -> sync : run_cycle()
+sync -> db : SELECT repositories
+loop for each repository (own transaction)
+  sync -> gh : get("/repos/{name}")
+  gh -> api : GET /repos/{name}
+  api --> gh : 200, default_branch
+  sync -> db : SELECT etag FROM http_cache
+  sync -> gh : get(runs, etag)
+  gh -> api : GET .../workflows/deploy.yml/runs\nIf-None-Match: "etag"
+  alt nothing changed
+    api --> gh : 304 Not Modified\n(not counted in the rate limit)
+    gh --> sync : response 304
+  else new runs
+    api --> gh : 200, runs, ETag, Link: next
+    gh --> sync : pages()
+    sync -> db : INSERT deployment ... ON CONFLICT DO UPDATE
+    sync -> db : UPSERT http_cache (new ETag)
+  end
+  sync -> gh : get(compare, issues)
+  gh -> api : GET compare, issues?labels=incident
+  api --> gh : 200
+  sync -> db : INSERT git_commit, deployment_commit, incident
+  sync -> db : COMMIT, last_synced_at = now()
+end
+sync -> db : UPDATE collector_state (rate limit)
+@enduml

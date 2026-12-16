@@ -1,0 +1,30 @@
+@startuml deployment-state
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ArrowFontSize 13
+hide empty description
+
+[*] --> Collected : collector upserts a workflow run\nor a published release
+Collected : commits_loaded = false
+Collected --> Linked : commits of the deployment\nloaded (compare API)
+Linked : commits_loaded = true
+
+state Classified {
+  state "Successful" as Ok
+  state "Failed" as Failed
+  Failed : is_failure = true\nfailure_reason set
+  [*] --> Ok : [run succeeded and\nno failure signal]
+  [*] --> Failed : [run failed]
+  Ok --> Failed : [revert of its commit /\npatch release / incident\nwithin the window]
+  Failed --> Ok : [incident label removed\nfrom the issue]
+}
+Linked --> Classified : calculator run (every 60 s)
+Classified --> Classified : next calculator run\n(re-classification)
+Classified --> [*] : repository removed\n(ON DELETE CASCADE)
+note right of Classified
+  is_rework = true when the deployment
+  ships a revert or hotfix/ commit
+  (workflow mode) or is a patch release
+  (release mode)
+end note
+@enduml

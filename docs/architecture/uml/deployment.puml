@@ -1,0 +1,46 @@
+@startuml deployment
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ArrowFontSize 14
+skinparam nodesep 25
+skinparam ranksep 40
+
+actor "User" as user
+node "GitHub" <<cloud>> as github {
+  node "Actions runner" <<execution environment>> as runner
+  artifact "GHCR images\n:sha-<7>" as ghcr
+  node "REST API" <<service>> as api
+}
+node "Microsoft Azure, Denmark East" <<cloud>> as azure {
+  node "Entra ID\nmanaged identity" <<service>> as oidc
+  node "vm-dorameter-lab-app\nStandard_B2s, Ubuntu 24.04\nsubnet 10.10.1.0/24, NSG: 22, 80, 443" <<device>> as vm {
+    node "Docker Engine 29, Compose v5" <<execution environment>> as docker {
+      node "frontend network" as fe {
+        artifact "proxy\n(Caddy 2.11)" as proxy
+        artifact "grafana" as grafana
+      }
+      node "monitoring network" as mon {
+        artifact "prometheus, loki,\nalloy, node-exporter,\ncadvisor" as obs
+      }
+      node "backend network (internal)" as be {
+        artifact "web" as web
+        artifact "collector" as collector
+        artifact "calculator" as calc
+        database "postgres:16\n(volume pgdata)" as pg
+      }
+    }
+  }
+}
+
+user --> proxy : HTTPS 443
+runner -up-> oidc : OIDC
+runner -up-> vm : SSH 22 (temporary\nNSG rule)
+vm .down.> ghcr : docker pull
+collector -down-> api : HTTPS\n(egress)
+grafana ..> obs
+web -[hidden]right- collector
+web -[hidden]down- calc
+calc -[hidden]right- pg
+pg -[hidden]down- ghcr
+calc -[hidden]down- runner
+@enduml

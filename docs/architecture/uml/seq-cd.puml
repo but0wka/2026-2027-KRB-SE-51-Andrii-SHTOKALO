@@ -1,0 +1,36 @@
+@startuml seq-cd
+!include style.iuml
+skinparam defaultFontSize 15
+skinparam ArrowFontSize 14
+skinparam ParticipantPadding 10
+autonumber
+
+actor "Developer" as dev
+participant "GitHub\n(main)" as gh
+participant "CI\nworkflow" as ci
+participant "CD\nworkflow" as cd
+participant "Azure\n(Entra ID, NSG)" as az
+participant "VM\n(Ansible, Compose)" as vm
+participant "DORA Meter\n/health" as app
+
+dev -> gh : merge pull request
+gh -> ci : push to main
+ci -> ci : lint, tests, Trivy,\nbuild, push sha-<7>
+ci --> gh : success
+gh -> cd : workflow_run (completed)
+cd -> az : OIDC login
+cd -> az : open SSH for runner IP
+cd -> vm : ansible-playbook\ndeploy.yml (sha-<7>)
+vm -> vm : save previous tag,\nwrite release.env
+vm -> vm : compose pull, up --wait
+vm -> app : GET /health (retries)
+alt version == image_tag
+  app --> vm : 200, version
+  vm --> cd : ok
+else failure
+  vm -> vm : rollback: previous tag,\ncompose up --wait
+  vm --> cd : failed (run is red)
+end
+cd -> app : external smoke test
+cd -> az : close SSH (always)
+@enduml
