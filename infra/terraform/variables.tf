@@ -139,6 +139,22 @@ variable "github_repository" {
   }
 }
 
+# GitHub now puts the immutable numeric IDs of the owner and the repository
+# into the OIDC subject (repo:owner@ID/name@ID:...), so a renamed or
+# re-created repository with the same name cannot reuse the trust.
+# IDs: gh api repos/OWNER/NAME --jq '.owner.id, .id'
+variable "github_owner_id" {
+  description = "Numeric ID of the repository owner, part of the GitHub OIDC subject (lab 5)."
+  type        = number
+  default     = 128791365
+}
+
+variable "github_repository_id" {
+  description = "Numeric ID of the repository, part of the GitHub OIDC subject (lab 5)."
+  type        = number
+  default     = 1497999502
+}
+
 variable "github_environment" {
   description = "GitHub environment of the CD job; only jobs in it get an Azure token."
   type        = string

@@ -47,6 +47,7 @@
     mode: "0644"
     directory_mode: "0755"
   loop: "{{ app_deploy_dirs }}"
+  register: app_deploy_config
 
 - name: Install the docker compose wrapper for operators (./dc ps)
   ansible.builtin.template:
@@ -73,6 +74,21 @@
         wait: true
         wait_timeout: "{{ app_deploy_wait_timeout }}"
       register: app_deploy_compose
+
+    - name: Restart the containers whose mounted configuration changed
+      community.docker.docker_compose_v2:
+        project_src: "{{ app_user_dir }}"
+        files: "{{ app_deploy_compose_files }}"
+        env_files: [.env, release.env]
+        services: "{{ app_deploy_restart }}"
+        state: restarted
+        wait: true
+        wait_timeout: "{{ app_deploy_wait_timeout }}"
+      vars:
+        app_deploy_restart: >-
+          {{ app_deploy_config.results | selectattr('changed') | map(attribute='item')
+             | map('extract', app_deploy_dir_services) | flatten | unique }}
+      when: app_deploy_restart | length > 0
 
     - name: "Smoke test: the web service answers over public HTTPS"
       ansible.builtin.uri:

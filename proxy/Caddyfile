@@ -2,6 +2,8 @@
 # Locally it serves plain HTTP on :8080. On the server (lab 5) SITE_ADDRESS is
 # the DNS name of the VM, so Caddy listens on 80 and 443, obtains a TLS
 # certificate automatically and redirects HTTP to HTTPS.
+# The file is bind-mounted and Caddy reads it at start only: the deployment
+# (role app_deploy) restarts the proxy whenever this directory changes.
 {
 	admin off
 	persist_config off
