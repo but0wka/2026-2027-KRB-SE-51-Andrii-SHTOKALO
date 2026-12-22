@@ -65,6 +65,13 @@ def build(env: dict) -> None:
                     text = re.sub(
                         rf'(<w:{tag}\b[^>]*?\bw:id=")[^"]*', lambda m, n=numbers: m.group(1) + str(next(n)), text
                     )
+                # бібліотека ставить розрив розділу в окремий порожній абзац; переносимо його в останній
+                # абзац розділу, щоб бланки не виходили на зайву сторінку
+                text = re.sub(
+                    r"(<w:p>(?:(?!</w:p>).)*?)</w:pPr>((?:(?!</?w:p>).)*)</w:p><w:p><w:pPr>(<w:sectPr\b.*?</w:sectPr>)</w:pPr></w:p>",
+                    r"\1\3</w:pPr>\2</w:p>",
+                    text,
+                )
                 data = text.encode("utf-8")
             if item.filename == "word/styles.xml":
                 # Word записує вбудовані стилі заголовків малими літерами («heading 1»)
@@ -107,6 +114,8 @@ def analyse(pgs: list[str], meta: dict) -> tuple[dict, dict]:
     toc = {}
     start = toc_page + 1
     for entry in meta["toc"]:
+        if not entry["page"]:  # сторінки додатків не нумеруються
+            continue
         key = norm(entry["text"])[:45]
         found = None
         for i in range(start, len(flat)):
@@ -120,7 +129,7 @@ def analyse(pgs: list[str], meta: dict) -> tuple[dict, dict]:
             continue
         toc[entry["key"]] = printed(found)
         start = found
-    apps_page = next(i for i, p in enumerate(pgs) if norm(p) == "ДОДАТКИ")
+    apps_page = next(i for i, p in enumerate(flat) if re.fullmatch(r"(\d+ )?ДОДАТКИ", p))
     stats = {
         "pages": printed(apps_page - 1),
         "figs": meta["figs"],

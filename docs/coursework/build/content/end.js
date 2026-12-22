@@ -27,7 +27,8 @@ const refs = {
   c4: "Brown S. The C4 model for visualising software architecture. URL: https://c4model.com (дата звернення: 16.12.2026).",
 };
 
-// Додатки (кожен з нової сторінки, сторінки не нумеруються)
+// Додатки (кожен з нової сторінки, сторінки не нумеруються). Літери за п. 5.9 методички:
+// без Г, Ґ, Є, І, Ї, Й, О, Ч, Ь; порядок відповідає першій згадці в тексті.
 const appendices = [
   { key: "us", letter: "А", title: "Специфікація історій користувача", blocks: [
     { t: "table", id: "A.1", app: true, title: "Історії користувача з критеріями прийняття",
@@ -51,15 +52,37 @@ const appendices = [
         ["US-15", "Як адміністратор, я хочу бачити стан синхронізації та залишок ліміту GitHub API, щоб вчасно помітити проблеми зі збором", "Час останнього успішного опитування кожного репозиторію; поточне значення X-RateLimit-Remaining", "Could", "Реалізовано"],
       ] },
   ] },
-  { key: "code", letter: "Б", title: "Лістинги модулів обчислювача метрик", blocks: [
-    { t: "p", text: "У лістингу Б.1 наведено модуль формул метрик DORA, у лістингу Б.2 – модуль правил класифікації розгортань за ADR-001." },
-    { t: "listing", id: "Б.1", app: true, title: "Модуль formulas.py", file: "services/calculator/app/formulas.py" },
-    { t: "gap" },
-    { t: "listing", id: "Б.2", app: true, title: "Модуль rules.py", file: "services/calculator/app/rules.py" },
+  { key: "adr", letter: "Б", title: "Архітектурні рішення та посилання на репозиторій", blocks: [
+    { t: "p", text: "Рішення, що визначають архітектуру та процес доставки, оформлено записами ADR (таблиця Б.1). Кожен запис містить контекст, розглянуті варіанти, обране рішення та його наслідки." },
+    { t: "table", id: "Б.1", app: true, title: "Перелік записів архітектурних рішень",
+      head: ["Запис", "Прийняте рішення", "Відхилені варіанти", "Головний компроміс"],
+      widths: [12, 34, 27, 27],
+      rows: [
+        ["ADR-001", "Правила визначення розгортання, невдалої зміни та відновлення за запусками workflow, релізами, комітами й issues", "GitHub Deployments API; лише issues з міткою incident", "Евристики помиляються, строк 7 днів обрано експертно"],
+        ["ADR-002", "PostgreSQL як єдине сховище подій і знімків метрик", "TimescaleDB, InfluxDB, Prometheus як основне сховище", "База даних є спільною точкою відмови сервісів"],
+        ["ADR-003", "Образи python:3.12-slim у дві стадії, запуск без прав root, окремі мережі Docker", "Повний образ Debian, alpine, distroless; одна спільна мережа", "Образ більший за alpine і містить командну оболонку"],
+        ["ADR-004", "GitHub Actions, GitHub Flow, GHCR, теги sha-<коміт> і шлюзи якості", "GitLab CI/CD, Jenkins; GitFlow, Trunk-Based Development; Docker Hub, Azure Container Registry", "Прив’язка до GitHub; нова вразливість у базовому образі може зупинити збирання"],
+        ["ADR-005", "Azure for Students; Terraform створює ресурси, Ansible налаштовує операційну систему", "AWS, Google Cloud, локальний гіпервізор; cloud-init", "Одна ВМ є точкою відмови; стан Terraform зберігається локально"],
+        ["ADR-006", "Continuous Deployment зі стратегією Recreate й автоматичним відкатом; Prometheus, Loki, Grafana", "Розгортання вручну; Blue-Green, Canary; ELK, Alertmanager", "Кілька секунд простою; моніторинг працює на тій самій ВМ"],
+      ] },
+    { t: "p", text: "Повні тексти записів містяться в каталозі docs/architecture/adr репозиторію проєкту. Там само зберігаються вихідний код, тести, діаграми, опис інфраструктури та історія запусків конвеєра. Адреса репозиторію:" },
+    { t: "p", text: "https://github.com/but0wka/2026-2027-KRB-SE-51-Andrii-SHTOKALO" },
   ] },
-  { key: "deploy", letter: "В", title: "Роль Ansible для розгортання з автоматичним відкатом", blocks: [
+  { key: "deploy", letter: "В", title: "Розгортання з автоматичним відкатом і сповіщення", blocks: [
     { t: "p", text: "У лістингу В.1 наведено фрагмент ролі app_deploy, який оновлює контейнери, виконує димові перевірки та в разі помилки повертає попередній реліз." },
     { t: "listing", id: "В.1", app: true, title: "Фрагмент файлу roles/app_deploy/tasks/main.yml", file: "infra/ansible/roles/app_deploy/tasks/main.yml", fromText: "- name: Deploy, check and roll back on failure", toText: "             else 'No previous release to roll back to.' }}" },
+    { t: "p", text: "Зведення успішного запуску CD наведено на рисунку В.1: конвеєр відкрив SSH лише для адреси свого раннера, перевірив версію сервісу після розгортання та закрив доступ." },
+    { t: "fig", id: "cdrun", file: "cd_run.png", caption: "Зведення успішного розгортання в GitHub Actions", w: 16 },
+    { t: "p", text: "Відкат перевірено запуском CD з навмисно неіснуючим тегом sha-0000000 (рисунок В.2). Роль повернула попередній реліз sha-1e47f9c, а сам запуск завершився помилкою, тому DORA Meter зарахував його як невдалу зміну." },
+    { t: "fig", id: "cdrollback", file: "cd_rollback.png", caption: "Журнал автоматичного відкату (скорочено)", w: 16 },
+    { t: "p", text: "На рисунку В.3 показано сповіщення Grafana про навмисну зупинку вебзастосунку та його відновлення. Час початку й кінця в тексті повідомлень вказано за UTC." },
+    { t: "fig", id: "tgalert", file: "telegram_alert.png", caption: "Сповіщення в Telegram про зупинку й відновлення сервісу", w: 7.4 },
+  ] },
+  { key: "code", letter: "Д", title: "Лістинги модулів обчислювача метрик", blocks: [
+    { t: "p", text: "У лістингу Д.1 наведено модуль формул метрик DORA, у лістингу Д.2 – модуль правил класифікації розгортань за ADR-001." },
+    { t: "listing", id: "Д.1", app: true, title: "Модуль formulas.py", file: "services/calculator/app/formulas.py" },
+    { t: "gap" },
+    { t: "listing", id: "Д.2", app: true, title: "Модуль rules.py", file: "services/calculator/app/rules.py" },
   ] },
 ];
 

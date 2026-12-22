@@ -7,18 +7,43 @@ const meta = {
   studentDative: "Штокалу Андрію Романовичу",
   studentEn: "Shtokalo A. R.",
   group: "СПм-51",
-  course: "V",
-  courseNum: "5",
+  course: "5",
   semester: "1",
   supervisor: "Мудрик І. Я.",
+  department: "програмної інженерії",
+  discipline: "Життєвий цикл ПЗ та DevOps-технології",
+  // тексти, розкладені на рядки бланків
+  topicLines: ["«Інструментальний засіб автоматизованого вимірювання метрик", "ефективності DevOps (DORA) для репозиторіїв програмного коду»"],
+  specialityLines: ["F2 «Інженерія програмного", "забезпечення»"],
   issued: "01.09.2026",
   year: "2026",
 };
 
 const task = {
-  initial: "розробити вебсистему DORA Meter, яка автоматично обчислює метрики DORA для репозиторіїв GitHub без вебхуків. Вхідні дані: запуски workflow, релізи, коміти та issues з GitHub REST API у форматі JSON. Вихідні дані: п’ять метрик DORA у вебінтерфейсі, файлі CSV і форматі Prometheus. Середовище: Python 3.12, FastAPI, PostgreSQL 16, Docker, GitHub Actions, Terraform, Ansible, Microsoft Azure, Prometheus, Grafana, Loki.",
-  contents: "Вступ. 1 Аналіз вимог до програмної системи (предметна область, межі системи, зацікавлені особи, функціональні й нефункціональні вимоги, модель життєвого циклу). 2 Проєктування та архітектура програмної системи (архітектурний стиль, логічний і процесний вигляди, вигляди реалізації та розгортання). 3 Розробка програмного коду та тестування системи (ключові сценарії, модель даних, прототип, конвеєр доставки, тестування). Висновки. Список використаних джерел. Додатки.",
-  graphics: "діаграми C4 (контекст, контейнери); діаграми UML (варіантів використання, пакетів, класів, діяльності, станів, компонентів, розгортання, послідовності); логічна модель даних; знімки інтерфейсу користувача та дашборду моніторингу.",
+  deadline: "",
+  // кожен рядок відповідає лінії бланка (12 pt)
+  initial: [
+    "вебсистема DORA Meter, що обчислює метрики DORA для",
+    "репозиторіїв GitHub без вебхуків. Вхідні дані: запуски workflow, релізи, коміти та issues з",
+    "GitHub REST API (JSON). Вихідні дані: п’ять метрик DORA у вебінтерфейсі, файлі CSV і",
+    "форматі Prometheus. Середовище: Python 3.12, FastAPI, PostgreSQL 16, Docker, GitHub",
+    "Actions, Terraform, Ansible, Microsoft Azure, Prometheus, Grafana, Loki.",
+  ],
+  contents: [
+    "",
+    "Вступ.",
+    "1 Аналіз вимог до програмної системи (вимоги, модель життєвого циклу, ризики).",
+    "2 Проєктування та архітектура програмної системи (вигляди моделі «4+1»).",
+    "3 Розробка програмного коду та тестування системи (прототип, CI/CD, перевірка).",
+    "Висновки. Список використаних джерел.",
+    "Додатки.",
+  ],
+  graphics: [
+    "Діаграми C4",
+    "(контекст, контейнери); діаграми UML (варіантів використання, пакетів, класів, діяльності,",
+    "станів, компонентів, розгортання, послідовності); логічна модель даних; знімки інтерфейсу",
+    "користувача та дашборду моніторингу.",
+  ],
   plan: [
     ["Аналіз предметної області, формування вимог, вибір моделі життєвого циклу", "01.09 – 21.09.2026", "виконано"],
     ["Проєктування архітектури, контейнеризація сервісів", "22.09 – 12.10.2026", "виконано"],
@@ -36,7 +61,7 @@ const annotation = [
   { t: "p", text: "Пояснювальна записка містить {stat:pages} с., {stat:figs} рис., {stat:tabs} табл., {stat:apps} додатки, {stat:refs} джерел." },
   { t: "p", text: "Ключові слова: DORA, DEVOPS, МЕТРИКИ ДОСТАВКИ ПРОГРАМНОГО ЗАБЕЗПЕЧЕННЯ, ЧАСТОТА РОЗГОРТАНЬ, ЧАС ПРОХОДЖЕННЯ ЗМІН, GITHUB REST API, БЕЗПЕРЕРВНА ІНТЕГРАЦІЯ, БЕЗПЕРЕРВНЕ РОЗГОРТАННЯ, ІНФРАСТРУКТУРА ЯК КОД, DOCKER, TERRAFORM, ANSIBLE, PROMETHEUS, UML." },
   { t: "p", text: "Об’єкт дослідження – процес доставки змін програмного забезпечення. Мета роботи – розроблення інструментального засобу DORA Meter, який автоматично збирає події доставки з GitHub і обчислює метрики DORA за прозорими правилами, та побудова для нього повного DevOps-циклу." },
-  { t: "p", text: "У першому розділі проаналізовано метрики DORA та наявні засоби їх вимірювання, сформульовано бачення, межі системи, 15 історій користувача та 10 нефункціональних вимог за моделлю FURPS+, обрано гібридну модель життєвого циклу. У другому розділі архітектуру описано за моделлю «4+1» діаграмами UML і C4, обґрунтовано стиль із трьох сервісів зі спільною базою даних, технологічний стек і патерни проєктування. У третьому розділі розроблено модель даних, формули метрик і вебінтерфейс, побудовано конвеєр CI/CD з автоматичним відкатом, інфраструктуру в Microsoft Azure та моніторинг, виконано тестування й перевірку нефункціональних вимог, зокрема вимірювання процесу доставки самого проєкту." },
+  { t: "p", text: "У першому розділі проаналізовано метрики DORA та наявні засоби їх вимірювання, сформульовано бачення, межі системи, 15 історій користувача та 10 нефункціональних вимог за моделлю FURPS+, обрано гібридну модель життєвого циклу та визначено ризики проєкту. У другому розділі архітектуру описано за моделлю «4+1» діаграмами UML і C4, обґрунтовано стиль із трьох сервісів зі спільною базою даних, технологічний стек і патерни проєктування. У третьому розділі розроблено модель даних, правила класифікації розгортань, формули метрик і вебінтерфейс, побудовано конвеєр CI/CD з автоматичним відкатом, інфраструктуру в Microsoft Azure та моніторинг, виконано тестування й перевірку нефункціональних вимог, зокрема вимірювання процесу доставки самого проєкту." },
 ];
 
 const abstract = [
@@ -45,7 +70,7 @@ const abstract = [
   { t: "p", text: "The explanatory note contains {stat:pages} pages, {stat:figs} figures, {stat:tabs} tables, {stat:apps} appendices and {stat:refs} references." },
   { t: "p", text: "Keywords: DORA, DEVOPS, SOFTWARE DELIVERY METRICS, DEPLOYMENT FREQUENCY, CHANGE LEAD TIME, GITHUB REST API, CONTINUOUS INTEGRATION, CONTINUOUS DEPLOYMENT, INFRASTRUCTURE AS CODE, DOCKER, TERRAFORM, ANSIBLE, PROMETHEUS, UML." },
   { t: "p", text: "The object of the study is the process of delivering software changes. The aim of the work is to develop DORA Meter, a tool that automatically collects delivery events from GitHub and calculates DORA metrics according to transparent rules, and to build a complete DevOps cycle for it." },
-  { t: "p", text: "The first chapter analyses DORA metrics and existing measurement tools, defines the vision and scope of the system, 15 user stories and 10 non-functional requirements according to the FURPS+ model, and selects a hybrid life cycle model. The second chapter describes the architecture using the 4+1 view model with UML and C4 diagrams and justifies the style of three services with a shared database, the technology stack and the design patterns. The third chapter presents the data model, the metric formulas and the web interface, a CI/CD pipeline with automatic rollback, the infrastructure in Microsoft Azure and monitoring, as well as testing and verification of the non-functional requirements, including measurement of the delivery process of the project itself." },
+  { t: "p", text: "The first chapter analyses DORA metrics and existing measurement tools, defines the vision and scope of the system, 15 user stories and 10 non-functional requirements according to the FURPS+ model, selects a hybrid life cycle model and identifies the project risks. The second chapter describes the architecture using the 4+1 view model with UML and C4 diagrams and justifies the style of three services with a shared database, the technology stack and the design patterns. The third chapter presents the data model, the deployment classification rules, the metric formulas and the web interface, a CI/CD pipeline with automatic rollback, the infrastructure in Microsoft Azure and monitoring, as well as testing and verification of the non-functional requirements, including measurement of the delivery process of the project itself." },
 ];
 
 const abbreviations = [
