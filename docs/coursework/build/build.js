@@ -7,7 +7,7 @@ const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Tab,
   AlignmentType, WidthType, BorderStyle, LevelFormat, Header, PageNumber, VerticalAlign,
   TableLayoutType, TabStopType, LeaderType, Math: OMath, MathRun, MathFraction, MathSubScript,
-  SectionType, NumberFormat, LevelSuffix, HeadingLevel,
+  SectionType, NumberFormat, LevelSuffix, HeadingLevel, Bookmark, ImportedXmlComponent, HeightRule,
 } = require("docx");
 
 const DIR = __dirname;
@@ -140,14 +140,17 @@ let lastBlank = true;
 function emit(...ps) { for (const p of ps) body.push(p); lastBlank = false; }
 function blank() { if (!lastBlank) { body.push(EMPTY()); lastBlank = true; } }
 
-// Заголовки, що входять до змісту (від ВСТУПУ до ДОДАТКІВ), мають вбудовані стилі Word
-// Heading 1 і Heading 2, щоб зміст можна було згенерувати в Word автоматично.
-// АНОТАЦІЯ, ABSTRACT, ПЕРЕЛІК СКОРОЧЕНЬ і ЗМІСТ до змісту не входять і лишаються звичайними абзацами.
+// Заголовки, що входять до змісту (від ВСТУПУ до СПИСКУ ВИКОРИСТАНИХ ДЖЕРЕЛ включно, п. 5.2
+// методички), мають вбудовані стилі Word Heading 1 і Heading 2: з них Word будує зміст.
+// АНОТАЦІЯ, ABSTRACT, ПЕРЕЛІК СКОРОЧЕНЬ, ЗМІСТ і ДОДАТКИ лишаються звичайними абзацами.
 let inToc = false;
+// закладка, на яку посилається рядок змісту; номер збігається з порядком у tocEntries
+const tocAnchor = (i) => `_Toc${210000001 + i}`;
+const tocHeading = (text) => [new Bookmark({ id: tocAnchor(tocEntries.length), children: [new TextRun(text)] })];
 function structuralHeading(text, { toc = true } = {}) {
   const upper = text.toUpperCase();
   body.push(inToc
-    ? new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun(upper)] })
+    ? new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: tocHeading(upper) })
     : new Paragraph({
       pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
       children: [new TextRun({ text: upper, bold: true, font: FONT, size: 28 })],
@@ -162,7 +165,7 @@ function subHeading(text, level) {
   if (level !== 1) throw new Error("only two heading levels are used: " + text);
   body.push(new Paragraph({
     heading: HeadingLevel.HEADING_2, ...(lastBlank ? { spacing: sp(LINE15, 0, BLANK) } : {}),
-    children: [new TextRun(text)],
+    children: tocHeading(text),
   }));
   lastBlank = true;
   tocEntries.push({ level, text });
@@ -337,115 +340,117 @@ function renderBlocks(blocks, { app = false } = {}) {
   }
 }
 
-// ---------- титульна сторінка ----------
+// ---------- титульний аркуш (бланк з додатка А методички) ----------
 const meta = front.meta;
 const C = (text, opts = {}, line = LINE15, extra = {}) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: sp(line), ...extra, children: runs(text, opts) });
-const L = (text, opts = {}, line = LINE15, extra = {}) => new Paragraph({ alignment: AlignmentType.LEFT, spacing: sp(line), ...extra, children: runs(text, opts) });
-function signTable(rows, widths) {
-  // rows: [label, sign, name, captionSign, captionName]
-  const trs = [];
-  for (const r of rows) {
-    if (r.span) {
-      trs.push(new TableRow({ children: [cell(r.label || "", widths[0], { size: 28, line: 276, brd: noBorders }),
-        new TableCell({ columnSpan: 2, width: { size: widths[1] + widths[2], type: WidthType.DXA }, borders: noBorders,
-          margins: { top: 0, bottom: 0, left: 80, right: 80 },
-          children: [new Paragraph({ spacing: sp(276), children: runs(r.span, { size: 28 }) })] })] }));
-      continue;
-    }
-    trs.push(new TableRow({ children: [
-      cell(r.label, widths[0], { size: 28, line: 276, brd: noBorders }),
-      cell("____________", widths[1], { size: 28, line: 276, brd: noBorders, center: true }),
-      cell(r.name, widths[2], { size: 28, line: 276, brd: noBorders, center: true }),
-    ] }));
-    trs.push(new TableRow({ children: [
-      cell("", widths[0], { size: 18, line: 240, brd: noBorders }),
-      cell("(підпис)", widths[1], { size: 18, line: 240, brd: noBorders, center: true }),
-      cell(r.cap || "(прізвище та ініціали)", widths[2], { size: 18, line: 240, brd: noBorders, center: true }),
-    ] }));
-  }
-  return mkTable(trs, widths, { borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none } });
+const PT = 20; // розміри бланків знято з методички в пунктах
+const L1 = 240;
+// лінія бланка: підкреслений табулятор до позиції pos від лівого поля
+const lineTo = () => new TextRun({ children: [new Tab()], font: FONT, underline: {} });
+const stops = (...positions) => positions.map((position) => ({ type: position === TEXT_W ? TabStopType.RIGHT : TabStopType.LEFT, position }));
+const formCell = (text, w, { size = 24, center = false, under = false, span, before = 0 } = {}) => new TableCell({
+  width: { size: w, type: WidthType.DXA }, columnSpan: span, verticalAlign: VerticalAlign.BOTTOM,
+  borders: under ? { ...noBorders, bottom: line1 } : noBorders, margins: { top: 0, bottom: 0, left: 0, right: 0 },
+  children: [new Paragraph({ alignment: center ? AlignmentType.CENTER : AlignmentType.LEFT, spacing: sp(L1, before), run: { font: FONT, size }, children: runs(text, { size }) })],
+});
+// рядок підписів: назва, лінія підпису, лінія прізвища; під лініями дрібні пояснення
+function signRows([label, name, caption = "(прізвище та ініціали)"], w, before) {
+  return [
+    new TableRow({ cantSplit: true, children: [formCell(label, w[0], { before }), formCell("", w[1], { under: true }), formCell("", w[2]),
+      formCell(name, w[3], { under: true, center: true })] }),
+    new TableRow({ cantSplit: true, children: [formCell("", w[0], { size: 16 }), formCell("(підпис)", w[1], { size: 16, center: true }),
+      formCell("", w[2], { size: 16 }), formCell(caption, w[3], { size: 16, center: true })] }),
+  ];
 }
+const formTable = (rows, widths, indent) => new Table({
+  width: { size: widths.reduce((a, b) => a + b, 0), type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
+  indent: { size: indent, type: WidthType.DXA },
+  borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none }, rows,
+});
+const titleW = [113 * PT, 74 * PT, 22 * PT, 134 * PT];
+const infoRow = (label, value) => new TableRow({ children: [formCell(label, titleW[0]),
+  formCell(value, titleW[1] + titleW[2] + titleW[3], { span: 3 })] });
+const gradeIndent = 248 * PT;
 const titlePage = [
-  C("Міністерство освіти і науки України"),
-  C("Тернопільський національний технічний університет імені Івана Пулюя"),
-  C("Факультет комп’ютерно-інформаційних систем і програмної інженерії"),
-  C("Кафедра програмної інженерії"),
-  EMPTY(), EMPTY(),
-  C("КУРСОВИЙ ПРОЄКТ", { bold: true, size: 32 }),
-  C("з дисципліни"),
-  C("«Життєвий цикл ПЗ та DevOps-технології»"),
-  EMPTY(),
-  C("на тему:"),
-  C(`«${meta.topic}»`, { bold: true }),
-  EMPTY(),
-  signTable([
-    { label: "Виконав:", span: `студент ${meta.course} курсу, групи ${meta.group}` },
-    { label: "спеціальності", span: "F2 «Інженерія програмного забезпечення»" },
-    { label: "", name: meta.student },
-    { label: "Керівник", name: meta.supervisor },
-    { label: "Завідувач кафедри", name: "____________________" },
-    { label: "Члени комісії", name: "____________________" },
-    { label: "", name: "____________________" },
-    { label: "", span: " " },
-    { label: "", span: "Оцінка за національною шкалою ______________" },
-    { label: "", span: "Кількість балів: ______   Оцінка ECTS ______" },
-  ], [2700, 2600, 4300]),
-  EMPTY(), EMPTY(),
-  C(`Тернопіль ${meta.year}`),
+  C("Міністерство освіти і науки України", { size: 24 }, 276),
+  C("Тернопільський національний технічний університет імені Івана Пулюя", { size: 24 }, 276),
+  C("Факультет комп’ютерно-інформаційних систем і програмної інженерії", { size: 24 }, 276),
+  C("Кафедра програмної інженерії", { size: 24 }, 276),
+  C("КУРСОВИЙ ПРОЄКТ", { bold: true, size: 44 }, L1, { spacing: sp(L1, 96 * PT, 10 * PT) }),
+  C("з дисципліни", {}, L1, { spacing: sp(L1, 0, 12 * PT) }),
+  C("«Життєвий цикл ПЗ та DevOps-технології»", { bold: true }, L1, { spacing: sp(L1, 0, 12 * PT) }),
+  C("на тему:", {}, L1, { spacing: sp(L1, 0, 12 * PT) }),
+  C(`«${meta.topic}»`, { bold: true }, 276, { spacing: sp(276, 0, 36 * PT) }),
+  formTable([
+    infoRow("Виконав:", `студент ${meta.course} курсу, групи ${meta.group}`),
+    infoRow("спеціальності", "F2 «Інженерія програмного забезпечення»"),
+    ...signRows(["", meta.student], titleW, 14 * PT),
+    ...signRows(["Керівник", meta.supervisor], titleW, 10 * PT),
+    ...signRows(["Завідувач кафедри", ""], titleW, 10 * PT),
+    ...signRows(["Члени комісії", ""], titleW, 10 * PT),
+    ...signRows(["", ""], titleW, 10 * PT),
+  ], titleW, 143 * PT),
+  new Paragraph({ indent: { left: gradeIndent }, spacing: sp(L1, 14 * PT, 0), tabStops: stops(TEXT_W),
+    children: [...runs("Оцінка за національною шкалою ", { size: 20 }), lineTo()] }),
+  new Paragraph({ indent: { left: gradeIndent }, spacing: sp(L1, 12 * PT, 0), tabStops: stops(371 * PT, TEXT_W),
+    children: [...runs("Кількість балів: ", { size: 20 }), lineTo(), ...runs("  Оцінка ECTS ", { size: 20 }), lineTo()] }),
+  C(`Тернопіль ${meta.year}`, {}, L1, { spacing: sp(L1, 84 * PT, 0) }),
 ];
 
-// ---------- завдання (двосторонній аркуш) ----------
+// ---------- завдання з календарним планом (двосторонній аркуш, бланк з додатка Б) ----------
 const T = front.task;
-const L115 = 300;
-const numbered = (n, head, text) => new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: sp(L115, 60, 0),
-  children: [...runs(`${n}. ${head}`, {}), ...(text ? runs(" " + text, { underline: {} }) : [])] });
+const LF = 324; // міжрядковий інтервал бланка завдання
+const F12 = { size: 24 };
+const underlined = (text) => [...runs(` ${text}`, { ...F12, underline: {} }), lineTo()];
+// поле бланка: назва і вписаний текст, останній рядок якого підкреслено до правого поля
+const field = (label, text, extra = {}) => new Paragraph({ alignment: AlignmentType.JUSTIFIED, spacing: sp(LF), tabStops: stops(TEXT_W),
+  children: [...runs(label, F12), ...underlined(text)], ...extra });
 const taskPage = [
-  C("Міністерство освіти і науки України", {}, L115, { pageBreakBefore: true }),
-  C("Тернопільський національний технічний університет імені Івана Пулюя", {}, L115),
-  EMPTY(L115),
-  L("Кафедра програмної інженерії", {}, L115),
-  L("Дисципліна «Життєвий цикл ПЗ та DevOps-технології»", {}, L115),
-  L("Спеціальність F2 «Інженерія програмного забезпечення»", {}, L115),
-  new Paragraph({ spacing: sp(L115), tabStops: [{ type: TabStopType.LEFT, position: 3400 }, { type: TabStopType.LEFT, position: 6800 }],
-    children: [new TextRun({ font: FONT, children: [`Курс ${meta.courseNum}`, new Tab(), `Група ${meta.group}`, new Tab(), `Семестр ${meta.semester}`] })] }),
-  EMPTY(L115),
-  C("ЗАВДАННЯ", { bold: true }, L115),
-  C("на курсовий проєкт", {}, L115),
-  EMPTY(L115),
-  new Paragraph({ spacing: sp(L115), children: [...runs("Студентові "), ...runs(meta.studentDative, { underline: {} })] }),
-  new Paragraph({ spacing: sp(240), indent: { left: 1700 }, children: runs("(прізвище, ім’я, по батькові)", { size: 18 }) }),
-  numbered(1, "Тема проєкту:", `«${meta.topic}»`),
-  numbered(2, "Термін здачі студентом закінченого проєкту:", "________________"),
-  numbered(3, "Вихідні дані до проєкту:", T.initial),
-  numbered(4, "Зміст розрахунково-пояснювальної записки (перелік питань, які підлягають розробці):", T.contents),
-  numbered(5, "Перелік графічного (ілюстративного) матеріалу:", T.graphics),
-  numbered(6, "Дата видачі завдання:", meta.issued),
+  C("Міністерство освіти і науки України", F12, L1, { pageBreakBefore: true }),
+  C("Тернопільський національний технічний університет імені Івана Пулюя", {}, L1, { spacing: sp(L1, 0, 14 * PT),
+    border: { bottom: { style: BorderStyle.THICK_THIN_SMALL_GAP, size: 24, space: 6, color: "000000" } } }),
+  field("Кафедра", "програмної інженерії"),
+  field("Дисципліна", "Життєвий цикл ПЗ та DevOps-технології"),
+  field("Спеціальність", "F2 «Інженерія програмного забезпечення»"),
+  new Paragraph({ spacing: sp(LF), tabStops: stops(2600, 6000, TEXT_W), children: [
+    ...runs("Курс", F12), ...underlined(meta.courseNum), ...runs(" Група", F12), ...underlined(meta.group),
+    ...runs(" Семестр", F12), ...underlined(meta.semester)] }),
+  C("ЗАВДАННЯ", { bold: true, size: 32 }, L1, { spacing: sp(L1, 22 * PT, 2 * PT) }),
+  C("на курсовий проєкт", { bold: true, size: 24 }, L1, { spacing: sp(L1, 0, 16 * PT) }),
+  field("Студентові", meta.studentDative, { spacing: sp(L1) }),
+  C("(прізвище, ім’я, по батькові)", { size: 16 }, L1, { spacing: sp(L1, 0, 4 * PT) }),
+  field("1. Тема проєкту", `«${meta.topic}»`),
+  field("2. Термін здачі студентом закінченого проєкту", ""),
+  field("3. Вихідні дані до проєкту", T.initial),
+  field("4. Зміст розрахунково-пояснювальної записки (перелік питань, які підлягають розробці)", T.contents),
+  field("5. Перелік графічного (ілюстративного) матеріалу, якщо передбачено", T.graphics),
+  field("6. Дата видачі завдання", meta.issued),
 ];
-const planWidths = colWidths([8, 52, 24, 16]);
+const planWidths = colWidths([32, 241, 100, 122]);
+const planCell = (text, i, { size = 24, center = false } = {}) => new TableCell({
+  width: { size: planWidths[i], type: WidthType.DXA }, borders, margins: { top: 40, bottom: 40, left: 80, right: 80 }, verticalAlign: VerticalAlign.CENTER,
+  children: [new Paragraph({ alignment: center ? AlignmentType.CENTER : AlignmentType.LEFT, spacing: sp(L1), children: runs(text, { size }) })],
+});
+const planRow = (cells) => new TableRow({ cantSplit: true, height: { value: 40 * PT, rule: HeightRule.ATLEAST }, children: cells });
+const signW = [100 * PT, 80 * PT, 14 * PT, 302 * PT];
 const taskBack = [
-  C("КАЛЕНДАРНИЙ ПЛАН", { bold: true }, LINE15, { pageBreakBefore: true }),
-  EMPTY(),
+  C("КАЛЕНДАРНИЙ ПЛАН", { bold: true }, L1, { pageBreakBefore: true, spacing: sp(L1, 0, 4 * PT) }),
   mkTable([
-    new TableRow({ cantSplit: true, children: ["№ з/п", "Назва етапів курсового проєкту", "Термін виконання етапів проєкту", "Примітка"]
-      .map((h, i) => cell(h, planWidths[i], { bold: true, center: true })) }),
-    ...T.plan.map(([name, term], i) => new TableRow({ cantSplit: true, children: [
-      cell(String(i + 1), planWidths[0], { center: true }), cell(name, planWidths[1]),
-      cell(term, planWidths[2], { center: true }), cell(i < T.plan.length - 1 ? "виконано" : "", planWidths[3], { center: true }),
-    ] })),
+    planRow(["№ п/п", "Назва етапів курсового проєкту", "Термін виконання етапів проєкту", "Примітка"].map((h, i) => planCell(h, i, { size: 20, center: true }))),
+    ...T.plan.map(([name, term, note], i) => planRow([planCell(String(i + 1), 0, { center: true }), planCell(name, 1),
+      planCell(term, 2, { center: true }), planCell(note, 3, { center: true })])),
   ], planWidths),
-  EMPTY(), EMPTY(),
-  signTable([
-    { label: "Студент", name: meta.studentFull, cap: "(прізвище, ім’я, по батькові)" },
-    { label: "Керівник проєкту", name: meta.supervisor },
-  ], [2700, 2600, 4300]),
+  new Paragraph({ spacing: sp(L1, 20 * PT, 0), children: [] }),
+  formTable([
+    ...signRows(["Студент", meta.studentFull, "(прізвище, ім’я, по батькові)"], signW, 0),
+    ...signRows(["Керівник проєкту", meta.supervisor], signW, 12 * PT),
+  ], signW, 0),
 ];
 
 // ---------- основна частина ----------
 renderBlocks(front.annotation);
 renderBlocks(front.abstract);
 renderBlocks(front.abbreviations);
-// ЗМІСТ: статичний, номери сторінок з попереднього проходу (state.json);
-// охоплює елементи від ВСТУП до СПИСКУ ВИКОРИСТАНИХ ДЖЕРЕЛ включно
 const tocAt = body.length;
 tocEntries.length = 0;
 inToc = true;
@@ -459,26 +464,31 @@ emit(...refOrder.map((k) => new Paragraph({ numbering: { reference: "refs", leve
   spacing: sp(), children: runs(end.refs[k]) })));
 inToc = false;
 
-// зміст: студент генерує його в Word за стилями заголовків, тому тут лише назва «ЗМІСТ»
-// і порожні сторінки під нього (TOC_PAGES = обсяг змісту з двох рівнів, виміряний у режимі static)
-const TOC_MODE = process.env.TOC_MODE || "blank";
-const TOC_PAGES = 1;
-const toc = [];
-toc.push(new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
-  children: [new TextRun({ text: "ЗМІСТ", bold: true, font: FONT, size: 28 })] }));
-if (TOC_MODE === "blank") {
-  toc.push(EMPTY());
-  for (let i = 1; i < TOC_PAGES; i++) toc.push(new Paragraph({ pageBreakBefore: true, children: [] }));
-} else tocEntries.forEach((e, i) => {
-  const key = `${i}:${e.text}`;
-  const pg = TOCPAGES[key] ?? "00";
-  const left = [0, 283, 567][e.level];
-  toc.push(new Paragraph({
-    alignment: AlignmentType.LEFT, spacing: sp(), indent: { left, right: 400 },
-    tabStops: [{ type: TabStopType.RIGHT, position: TEXT_W - left, leader: LeaderType.DOT }],
-    children: [new TextRun({ font: FONT, children: [e.text, new Tab(), String(pg)] })],
-  }));
-});
+// ---------- зміст ----------
+// Справжнє поле Word TOC за стилями Heading 1 і Heading 2 у такому самому блоці, який створює
+// «Посилання – Зміст», тож його можна оновити кнопкою «Оновити таблицю» або клавішею F9.
+// Оформлення тримається на стилях TOC 1 і TOC 2. Збережені в полі номери сторінок узято
+// з попереднього проходу (state.json), щоб зміст був заповнений одразу після відкриття.
+const xml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// fromXmlString повертає обгортку документа без імені, потрібен сам елемент у ній
+const importXml = (text) => ImportedXmlComponent.fromXmlString(text).root[0];
+const fld = (type) => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+const instr = (code) => `<w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r>`;
+const tocRow = (e, i) => {
+  const page = TOCPAGES[`${i}:${e.text}`] ?? "00";
+  return `<w:p><w:pPr><w:pStyle w:val="TOC${e.level + 1}"/></w:pPr>`
+    + (i === 0 ? fld("begin") + instr('TOC \\o "1-2" \\h \\z \\u') + fld("separate") : "")
+    + `<w:hyperlink w:anchor="${tocAnchor(i)}" w:history="1"><w:r><w:t xml:space="preserve">${xml(e.text)}</w:t></w:r><w:r><w:tab/></w:r>`
+    + `${fld("begin")}${instr(`PAGEREF ${tocAnchor(i)} \\h`)}${fld("separate")}<w:r><w:t>${page}</w:t></w:r>${fld("end")}</w:hyperlink></w:p>`;
+};
+const toc = [
+  new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
+    children: [new TextRun({ text: "ЗМІСТ", bold: true, font: FONT, size: 28 })] }),
+  importXml(
+    '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>'
+    + tocEntries.map(tocRow).join("")
+    + `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr>${fld("end")}</w:p></w:sdtContent></w:sdt>`),
+];
 body.splice(tocAt, 0, ...toc);
 
 // ---------- додатки ----------
@@ -504,13 +514,6 @@ const emptyHeader = new Header({ children: [new Paragraph({ children: [] })] });
 const numHeader = new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT,
   children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 28 })] })] });
 
-// Титульний аркуш, завдання і календарний план тимчасово порожні: студент вставляє
-// їх із власного шаблону, тому тут лишаються три чисті сторінки, щоб решта не зсунулася.
-// Заготовки titlePage, taskPage і taskBack збережено вище для подальшого заповнення.
-const FILL_FRONT = false;
-const blankFrontPages = FILL_FRONT ? [...titlePage, ...taskPage, ...taskBack]
-  : [EMPTY(), new Paragraph({ pageBreakBefore: true, children: [] }), new Paragraph({ pageBreakBefore: true, children: [] })];
-
 const doc = new Document({
   creator: meta.studentFull,
   title: "Курсовий проєкт: " + meta.topic,
@@ -529,23 +532,29 @@ const doc = new Document({
         paragraph: { alignment: AlignmentType.LEFT, indent: { left: 0, firstLine: INDENT }, keepNext: true, keepLines: true,
           spacing: { lineRule: "auto", line: LINE15, before: BLANK, after: BLANK }, outlineLevel: 1 },
       },
+      // рядки змісту є посиланнями: без цього Word зробив би їх синіми з підкресленням
+      hyperlink: { run: { color: "000000", underline: { type: "none" } } },
     },
-    // стилі елементів змісту, які Word застосує під час автоматичного створення змісту
-    paragraphStyles: [
-      { id: "TOC1", name: "toc 1", basedOn: "Normal", next: "Normal", uiPriority: 39,
-        run: { font: FONT, size: 28 }, paragraph: { spacing: { lineRule: "auto", line: LINE15, before: 0, after: 0 }, indent: { left: 0, right: 400 } } },
-      { id: "TOC2", name: "toc 2", basedOn: "Normal", next: "Normal", uiPriority: 39,
-        run: { font: FONT, size: 28 }, paragraph: { spacing: { lineRule: "auto", line: LINE15, before: 0, after: 0 }, indent: { left: 283, right: 400 } } },
-    ],
+    // Стилі рядків змісту. Word застосовує їх щоразу, коли оновлює зміст, тому оформлення не злітає:
+    // TNR 14, інтервал 1,5, крапки до номера сторінки, підрозділи з відступом у два знаки.
+    // Відступ праворуч не дає довгій назві зайти на номер сторінки.
+    paragraphStyles: [1, 2].map((level) => ({
+      id: `TOC${level}`, name: `toc ${level}`, basedOn: "Normal", next: "Normal", uiPriority: 39,
+      run: { font: FONT, size: 28, color: "000000" },
+      paragraph: {
+        alignment: AlignmentType.LEFT, spacing: sp(), indent: { left: level === 1 ? 0 : 283, right: 567 },
+        tabStops: [{ type: TabStopType.RIGHT, position: TEXT_W, leader: LeaderType.DOT }],
+      },
+    })),
   },
   numbering: { config: numberingConfigs },
   sections: [
-    { properties: { ...pageProps() }, headers: { default: emptyHeader }, children: blankFrontPages },
+    { properties: { ...pageProps() }, headers: { default: emptyHeader }, children: [...titlePage, ...taskPage, ...taskBack] },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps({ pageNumbers: { start: 3, formatType: NumberFormat.DECIMAL } }) },
       headers: { default: numHeader }, children: body },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps() }, headers: { default: emptyHeader },
       children: [...Array.from({ length: 13 }, () => EMPTY()),
-        new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: sp(), children: [new TextRun("ДОДАТКИ")] })] },
+        C("ДОДАТКИ", { bold: true })] },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps() }, headers: { default: emptyHeader }, children: appBody },
   ],
 });

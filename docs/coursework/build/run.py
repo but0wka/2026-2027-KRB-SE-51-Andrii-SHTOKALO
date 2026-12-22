@@ -6,6 +6,7 @@
   --reset  обчислити розриви таблиць заново (після зміни тексту)
 """
 
+import itertools
 import json
 import os
 import re
@@ -56,7 +57,15 @@ def build(env: dict) -> None:
                 continue
             data = zin.read(item.filename)
             if item.filename == "word/document.xml":
-                data = data.decode("utf-8").replace("<m:r>", MATH_RUN).encode("utf-8")
+                text = data.decode("utf-8").replace("<m:r>", MATH_RUN)
+                # бібліотека docx дає всім закладкам заголовків однаковий id, а Word вимагає різних;
+                # закладки не вкладені, тому початок і кінець нумеруються в тому самому порядку
+                for tag in ("bookmarkStart", "bookmarkEnd"):
+                    numbers = itertools.count(1)
+                    text = re.sub(
+                        rf'(<w:{tag}\b[^>]*?\bw:id=")[^"]*', lambda m, n=numbers: m.group(1) + str(next(n)), text
+                    )
+                data = text.encode("utf-8")
             if item.filename == "word/styles.xml":
                 # Word записує вбудовані стилі заголовків малими літерами («heading 1»)
                 text = data.decode("utf-8")
