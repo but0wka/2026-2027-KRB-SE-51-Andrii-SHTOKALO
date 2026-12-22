@@ -1,0 +1,34 @@
+@startuml seq-collection
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam SequenceGroupFontSize 17
+skinparam ParticipantPadding 4
+skinparam BoxPadding 4
+hide footbox
+autonumber
+participant "Scheduler" as sch
+participant "sync" as sync
+participant "GitHubClient" as gh
+participant "PostgreSQL" as db
+participant "GitHub\nREST API" as api
+
+sch -> sync : run_cycle()
+sync -> db : SELECT repositories
+loop each repository, own transaction
+  sync -> db : SELECT etag
+  sync -> gh : get(runs, etag)
+  gh -> api : GET .../runs, If-None-Match
+  alt nothing changed
+    api --> gh : 304 Not Modified
+  else new runs
+    api --> gh : 200, runs, ETag
+    gh --> sync : pages()
+    sync -> db : UPSERT deployment, http_cache
+  end
+  sync -> gh : get(compare, issues)
+  gh --> sync : commits, incidents
+  sync -> db : INSERT, COMMIT
+end
+sync -> db : UPDATE collector_state
+@enduml

@@ -1,0 +1,67 @@
+@startuml classes-calculator
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ClassAttributeFontSize 17
+skinparam ArrowFontSize 16
+skinparam nodesep 25
+skinparam ranksep 34
+skinparam classAttributeIconSize 0
+hide empty members
+hide circle
+
+package "calculator" {
+  class job <<module>> {
+    + run_calculation(pool, settings)
+    + recalculate_repository(conn, repo, settings)
+    - _load(conn, repo_id)
+  }
+  class "Settings" as KSettings <<dataclass>> {
+    interval_seconds: int
+    failure_window_days: int
+    periods: tuple[int, ...]
+  }
+  class rules <<module>> {
+    + classify(mode, deployments,
+    incidents, window_days)
+    - _classify_workflow_runs(...)
+    - _classify_releases(...)
+    - _apply_incidents(...)
+  }
+  class formulas <<module>> {
+    + compute_all(deps, start, end): dict
+    + deployment_frequency(...): float
+    + lead_times(...): list[float]
+    + change_failure_rate(...): float
+    + restore_times(...): list[float]
+    + rework_rate(...): float
+    + percentile(values, q): float
+  }
+  class Deployment <<dataclass>> {
+    id: int
+    deployed_at: datetime
+    succeeded: bool
+    tag: str | None
+    is_failure: bool
+    failure_reason: str | None
+    is_rework: bool
+  }
+  class Commit <<dataclass>> {
+    sha: str
+    committed_at: datetime
+    message: str
+  }
+  class Incident <<dataclass>> {
+    number: int
+    created_at: datetime
+  }
+}
+
+job .right.> KSettings
+job ..> rules : <<call>>
+job ..> formulas : <<call>>
+rules ..> Incident
+rules ..> Deployment : marks failures,\nrework
+formulas ..> Deployment
+Deployment "1" o-right- "0..*" Commit : ships
+Incident -[hidden]right- Deployment
+@enduml

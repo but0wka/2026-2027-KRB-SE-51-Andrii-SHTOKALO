@@ -1,0 +1,46 @@
+@startuml deployment
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam nodesep 14
+skinparam ranksep 24
+
+actor "User" as user
+node "Microsoft Azure, Denmark East" <<cloud>> as azure {
+  node "VM Standard_B2s, Ubuntu 24.04, Docker Engine 29\nNSG: 80 and 443 open, 22 restricted" <<device>> as vm {
+    node "frontend network" as fe {
+      artifact "proxy (Caddy)" as proxy
+      artifact "grafana" as grafana
+    }
+    node "backend network (internal)" as be {
+      artifact "web" as web
+      artifact "calculator" as calc
+      artifact "collector" as collector
+      database "postgres\n(volume pgdata)" as pg
+    }
+    node "monitoring network" as mon {
+      artifact "prometheus, loki,\nalloy, cadvisor,\nnode-exporter" as obs
+    }
+    artifact "Compose files,\nrelease.env" as stack
+  }
+  node "Entra ID\n(managed identity)" as oidc
+}
+node "GitHub" <<cloud>> as github {
+  node "REST API" as api
+  artifact "GHCR images\nsha-<7>" as ghcr
+  node "Actions runner" as runner
+}
+
+user --> proxy : HTTPS 443
+proxy --> web
+grafana --> obs
+web --> pg
+calc --> pg
+collector --> pg
+obs -[hidden]-> stack
+obs -[hidden]--> oidc
+stack ..> ghcr : docker pull
+oidc <-- runner : OIDC
+stack <-- runner : SSH 22\n(temporary)
+collector ----> api : HTTPS\n(egress)
+@enduml

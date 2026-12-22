@@ -1,0 +1,37 @@
+@startuml container
+!$TECHN_FONT_SIZE = 16
+!include <C4/C4_Container>
+skinparam dpi 220
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 18
+skinparam wrapWidth 220
+skinparam nodesep 25
+skinparam ranksep 45
+HIDE_STEREOTYPE()
+
+Person(user, "User", "Team lead, developer, administrator")
+System_Ext(gh, "GitHub REST API", "api.github.com")
+System_Ext(tg, "Telegram", "Bot API")
+
+System_Boundary(dora, "DORA Meter") {
+  Container(proxy, "Reverse proxy", "Caddy 2.11", "TLS, routing, security headers")
+  Container(mon, "Monitoring", "Prometheus, Grafana, Loki, Alloy", "Metrics, logs, alerts")
+  Container(web, "Web App / API", "Python, FastAPI, Jinja2", "Dashboard, rules, CSV, REST API")
+  Container(calc, "Calculator", "Python, APScheduler", "ADR-001 rules, DORA formulas")
+  Container(collector, "Collector", "Python, httpx, APScheduler", "Polls GitHub, stores raw events")
+  ContainerDb(db, "Database", "PostgreSQL 16", "Events, rules, metric snapshots")
+}
+
+Rel(user, proxy, "Uses", "HTTPS")
+Rel(proxy, web, "Proxies", "HTTP")
+Rel_R(proxy, mon, "/grafana", "HTTP")
+Rel(mon, web, "Scrapes /metrics", "HTTP")
+Rel(web, db, "Reads metrics,\nwrites rules", "SQL")
+Rel(calc, db, "Reads events,\nwrites snapshots", "SQL")
+Rel(collector, db, "Upserts\nevents", "SQL")
+Rel_D(collector, gh, "Polls events", "HTTPS")
+Rel_R(mon, tg, "Alerts", "HTTPS")
+Lay_R(web, calc)
+Lay_R(calc, collector)
+Lay_R(db, gh)
+@enduml

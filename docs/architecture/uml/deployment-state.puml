@@ -1,0 +1,27 @@
+@startuml deployment-state
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam nodesep 40
+skinparam ranksep 36
+hide empty description
+
+[*] --> Collected : run or release upserted
+Collected : commits_loaded = false
+Collected -right-> Linked : commits loaded
+Linked : commits_loaded = true
+
+state Classified {
+  state "Successful" as Ok
+  Ok : is_failure = false
+  state "Failed" as Failed
+  Failed : is_failure = true\nfailure_reason is set
+  [*] --> Ok : [run succeeded,\nno failure signal]
+  [*] --> Failed : [run failed]
+  Ok -right-> Failed : [revert, patch release\nor incident in 7 days]
+  Failed -left-> Ok : [workflow re-run\nsucceeded]
+}
+Linked --> Classified : calculator run
+Classified --> Classified : next run\n(every 60 s)
+Classified --> [*] : repository removed
+@enduml

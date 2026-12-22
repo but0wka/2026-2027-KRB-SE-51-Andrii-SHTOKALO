@@ -1,0 +1,66 @@
+@startuml packages
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 16
+skinparam packageStyle folder
+skinparam nodesep 14
+skinparam ranksep 26
+
+package "services/collector" as C {
+  package "app.main" as Cmain {
+  }
+  package "app.sync" as Csync {
+  }
+  package "app.github" as Cgh {
+  }
+}
+package "services/calculator" as K {
+  package "app.main" as Kmain {
+  }
+  package "app.job" as Kjob {
+  }
+  package "app.rules" as Krules {
+  }
+  package "app.formulas" as Kform {
+  }
+  package "app.model" as Kmodel {
+  }
+}
+package "services/web" as W {
+  package "app.main" as Wmain {
+  }
+  package "app.levels" as Wlev {
+  }
+  package "templates" as Wtpl {
+  }
+}
+package "infrastructure modules (a copy in every service)" as S {
+  package "app.healthcheck" as Shc {
+  }
+  package "app.db" as Sdb {
+  }
+  package "app.logs" as Slogs {
+  }
+}
+package "db/init/001_schema.sql" as D {
+}
+
+Cmain ..> Csync
+Csync ..> Cgh
+Kmain ..> Kjob
+Kjob ..> Krules
+Kjob ..> Kform
+Krules ..> Kmodel
+Kform ..> Kmodel
+Wmain ..> Wlev
+Wlev -[hidden]-> Wtpl
+Wmain ..> Wtpl
+
+Kmodel -[hidden]-> Sdb
+Cgh -[hidden]--> Shc
+Wtpl -[hidden]--> Slogs
+C ..> S : <<import>>
+K ..> S : <<import>>
+W ..> S : <<import>>
+Sdb ..> D : <<SQL>>
+@enduml

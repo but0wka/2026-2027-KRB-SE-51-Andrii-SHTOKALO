@@ -1,0 +1,41 @@
+@startuml collection-activity
+!include style.iuml
+skinparam defaultFontSize 18
+skinparam ActivityFontSize 18
+skinparam ActivityDiamondFontSize 17
+skinparam ArrowFontSize 17
+skinparam SwimlaneTitleFontSize 18
+skinparam SwimlaneBorderColor #999999
+|Collector|
+start
+fork
+  :Every 10 min: read\nthe tracked repositories;
+  while (Next repository and\nno shutdown?) is (yes)
+    :Open a transaction,\nget the default branch;
+    :Conditional GET of runs\nor releases (by mode);
+    if (304 Not Modified?) then (yes)
+      :Skip the list,\nquota not spent;
+    else (no)
+      :Read all pages,\nupsert deployments,\nsave the new ETag;
+    endif
+    :Load commits of new deployments,\nupsert "incident" issues;
+    if (Error?) then (yes)
+      :Roll back,\nsave the error;
+    else (no)
+      :Commit events;
+    endif
+  endwhile (no)
+  :Save the rate limit\nand cycle end;
+fork again
+  |Calculator|
+  :Every 60 s: read\nthe tracked repositories;
+  while (Next repository?) is (yes)
+    :Open a transaction,\nread committed events;
+    :Classify deployments\nby ADR-001 rules;
+    :Compute metrics for\n7, 30 and 90 days;
+    :Upsert snapshots,\ncommit;
+  endwhile (no)
+end fork
+|Collector|
+stop
+@enduml

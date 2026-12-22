@@ -1,0 +1,22 @@
+@startuml context
+!$TECHN_FONT_SIZE = 16
+!include <C4/C4_Context>
+skinparam dpi 220
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 18
+skinparam wrapWidth 250
+skinparam nodesep 60
+skinparam ranksep 45
+HIDE_STEREOTYPE()
+
+Person(lead, "Team Lead / Developer", "Analyses the speed and stability of delivery")
+Person(admin, "Administrator", "Operates the instance, receives alerts")
+System(dora, "DORA Meter", "Collects delivery events and calculates DORA metrics")
+System_Ext(gh, "GitHub", "Workflow runs, commits, releases, issues")
+System_Ext(tg, "Telegram", "Delivers alert notifications")
+
+Rel(lead, dora, "Views and exports metrics", "HTTPS")
+Rel(admin, dora, "Manages repositories,\nviews Grafana", "HTTPS")
+Rel(dora, gh, "Polls events every 10 min", "HTTPS, REST")
+Rel(dora, tg, "Sends Grafana alerts", "HTTPS")
+@enduml
