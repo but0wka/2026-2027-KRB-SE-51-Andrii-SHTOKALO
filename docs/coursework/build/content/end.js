@@ -36,9 +36,9 @@ const appendices = [
     { t: "listing", id: "А.1", app: true, title: "Фрагмент файлу roles/app_deploy/tasks/main.yml", file: "infra/ansible/roles/app_deploy/tasks/main.yml", fromText: "- name: Deploy, check and roll back on failure", toText: "             else 'No previous release to roll back to.' }}" },
   ] },
   { key: "code", letter: "Б", title: "Лістинги модулів обчислювача метрик", blocks: [
-    { t: "p", text: "У лістингу Б.1 наведено модуль формул метрик DORA, у лістингу Б.2 – модуль правил класифікації розгортань за ADR-001." },
+    { t: "p", text: "У лістингу Б.1 наведено модуль формул метрик DORA." },
     { t: "listing", id: "Б.1", app: true, title: "Модуль formulas.py", file: "services/calculator/app/formulas.py" },
-    { t: "gap" },
+    { t: "p", text: "У лістингу Б.2 наведено модуль правил класифікації розгортань за ADR-001." },
     { t: "listing", id: "Б.2", app: true, title: "Модуль rules.py", file: "services/calculator/app/rules.py" },
   ] },
   { key: "repo", letter: "В", title: "Репозиторій проєкту на GitHub", blocks: [
