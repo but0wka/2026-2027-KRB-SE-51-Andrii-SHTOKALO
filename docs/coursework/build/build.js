@@ -7,7 +7,7 @@ const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Tab,
   AlignmentType, WidthType, BorderStyle, LevelFormat, Header, PageNumber, VerticalAlign,
   TableLayoutType, TabStopType, LeaderType, Math: OMath, MathRun, MathFraction, MathSubScript,
-  SectionType, NumberFormat, LevelSuffix, HeadingLevel, Bookmark, ImportedXmlComponent,
+  SectionType, NumberFormat, LevelSuffix, HeadingLevel, Bookmark, ImportedXmlComponent, ExternalHyperlink,
 } = require("docx");
 
 const DIR = __dirname;
@@ -319,6 +319,8 @@ function renderBlocks(blocks, { app = false } = {}) {
       case "h3": subHeading(b.text, 2); break;
       case "p": emit(P(b.text)); break;
       case "gap": blank(); break;
+      case "link": emit(new Paragraph({ alignment: AlignmentType.LEFT, indent: { firstLine: INDENT }, spacing: sp(),
+        children: [new ExternalHyperlink({ link: b.url, children: [new TextRun({ text: b.url, font: FONT })] })] })); break;
       case "ul": list(b.items, "ul"); break;
       case "ol": list(b.items, "ol"); break;
       case "table": table(b, app ? b.label : labels.t[b.id]); break;
