@@ -10,17 +10,13 @@ const conclusions = [
 
 const refs = {
   forsgren: "Forsgren N., Humble J., Kim G. Accelerate: The Science of Lean Software and DevOps: Building and Scaling High Performing Technology Organizations. Portland : IT Revolution Press, 2018. 288 p.",
-  dora2024: "Accelerate State of DevOps Report 2024 / DORA, Google Cloud. 2024. URL: https://services.google.com/fh/files/misc/2024_final_dora_report.pdf (дата звернення: 16.12.2026).",
   doraguide: "DORA’s software delivery performance metrics. DORA Guides. URL: https://dora.dev/guides/dora-metrics/ (дата звернення: 16.12.2026).",
   sallin: "Sallin M., Kropp M., Anslow C., Quilty J. W., Meier A. Measuring Software Delivery Performance Using the Four Key Metrics of DevOps. Agile Processes in Software Engineering and Extreme Programming : XP 2021. Lecture Notes in Business Information Processing. Vol. 419. Cham : Springer, 2021. P. 103–119. DOI: 10.1007/978-3-030-78098-2_7.",
   leite: "Leite L., Rocha C., Kon F., Milojicic D., Meirelles P. A Survey of DevOps Concepts and Challenges. ACM Computing Surveys. 2019. Vol. 52, No. 6. Article 127. DOI: 10.1145/3359981.",
   shahin: "Shahin M., Ali Babar M., Zhu L. Continuous Integration, Delivery and Deployment: A Systematic Review on Approaches, Tools, Challenges and Practices. IEEE Access. 2017. Vol. 5. P. 3909–3943. DOI: 10.1109/ACCESS.2017.2685629.",
   rahman: "Rahman A., Mahdavi-Hezaveh R., Williams L. A systematic mapping study of infrastructure as code research. Information and Software Technology. 2019. Vol. 108. P. 65–77. DOI: 10.1016/j.infsof.2018.12.004.",
-  niedermaier: "Niedermaier S., Koetter F., Freymann A., Wagner S. On Observability and Monitoring of Distributed Systems – An Industry Interview Study. Service-Oriented Computing : ICSOC 2019. Lecture Notes in Computer Science. Vol. 11895. Cham : Springer, 2019. P. 36–52. DOI: 10.1007/978-3-030-33702-5_3.",
   kruchten: "Kruchten P. B. The 4+1 View Model of architecture. IEEE Software. 1995. Vol. 12, No. 6. P. 42–50. DOI: 10.1109/52.469759.",
-  bass: "Bass L., Clements P., Kazman R. Software Architecture in Practice. 4th ed. Boston : Addison-Wesley, 2021. 464 p.",
   larman: "Larman C. Applying UML and Patterns: An Introduction to Object-Oriented Analysis and Design and Iterative Development. 3rd ed. Upper Saddle River : Prentice Hall, 2004. 736 p.",
-  martin: "Мартін Р. Чиста архітектура. Мистецтво розробки програмного забезпечення / пер. з англ. І. Бондар-Терещенко. Харків, 2022. 368 с.",
   gamma: "Гамма Е., Гелм Р., Джонсон Р., Вліссідес Дж. Прийоми об’єктно-орієнтованого проєктування. Патерни проєктування. Київ : Основи, 2019. 368 с.",
   iso42010: "ДСТУ ISO/IEC/IEEE 42010:2016 (ISO/IEC/IEEE 42010:2011, IDT). Системна та програмна інженерія. Опис архітектури. Київ : ДП «УкрНДНЦ», 2019.",
   iso25010: "ДСТУ ISO/IEC 25010:2016 (ISO/IEC 25010:2011, IDT). Інженерія систем і програмного забезпечення. Вимоги до якості систем і програмного забезпечення та оцінювання (SQuaRE). Моделі якості систем і програмного забезпечення. Київ : ДП «УкрНДНЦ», 2019.",

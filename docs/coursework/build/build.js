@@ -46,8 +46,10 @@ function scanRefs(text) {
   const re = /\{r:([^}]+)\}/g; let m;
   while ((m = re.exec(text)) !== null)
     for (const k of m[1].split(",").map((s) => s.trim())) {
+      // кожне джерело цитується один раз, тож номери в тексті йдуть строго 1, 2, 3...
       if (!end.refs[k]) throw new Error("unknown ref " + k);
-      if (!refOrder.includes(k)) refOrder.push(k);
+      if (refOrder.includes(k)) throw new Error("ref cited more than once: " + k);
+      refOrder.push(k);
     }
 }
 function scanBlocks(blocks, chap) {
@@ -75,7 +77,7 @@ for (const ap of end.appendices) {
   }
 }
 const unused = Object.keys(end.refs).filter((k) => !refOrder.includes(k));
-if (unused.length) console.error("WARNING: unused refs", unused.join(", "));
+if (unused.length) throw new Error("refs never cited: " + unused.join(", "));
 
 // ---------- inline-розмітка ----------
 function resolve(text) {
@@ -487,6 +489,13 @@ const emptyHeader = new Header({ children: [new Paragraph({ children: [] })] });
 const numHeader = new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT,
   children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 28 })] })] });
 
+// Титульний аркуш, завдання і календарний план тимчасово порожні: студент вставляє
+// їх із власного шаблону, тому тут лишаються три чисті сторінки, щоб решта не зсунулася.
+// Заготовки titlePage, taskPage і taskBack збережено вище для подальшого заповнення.
+const FILL_FRONT = false;
+const blankFrontPages = FILL_FRONT ? [...titlePage, ...taskPage, ...taskBack]
+  : [EMPTY(), new Paragraph({ pageBreakBefore: true, children: [] }), new Paragraph({ pageBreakBefore: true, children: [] })];
+
 const doc = new Document({
   creator: meta.studentFull,
   title: "Курсовий проєкт: " + meta.topic,
@@ -495,7 +504,7 @@ const doc = new Document({
   },
   numbering: { config: numberingConfigs },
   sections: [
-    { properties: { ...pageProps() }, headers: { default: emptyHeader }, children: [...titlePage, ...taskPage, ...taskBack] },
+    { properties: { ...pageProps() }, headers: { default: emptyHeader }, children: blankFrontPages },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps({ pageNumbers: { start: 3, formatType: NumberFormat.DECIMAL } }) },
       headers: { default: numHeader }, children: body },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps() }, headers: { default: emptyHeader },
