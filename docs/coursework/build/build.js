@@ -21,6 +21,7 @@ const TOCPAGES = STATE.toc || {};
 const STATS = STATE.stats || {};
 const SPLITS = STATE.splits || {};
 const BREAKS = STATE.breaks || {};
+const TOPS = STATE.tops || {}; // підрозділи, що починають сторінку
 
 const front = require("./content/front.js");
 const chapters = [require("./content/ch1.js"), require("./content/ch2.js"), require("./content/ch3.js")];
@@ -31,7 +32,6 @@ const CODE_FONT = "Arial";
 const CM = 567;
 const INDENT = 709;            // 1,25 см
 const LINE15 = 360;            // 1,5 інтервалу
-const BLANK = 420;             // порожній рядок 14 pt × 1,5
 const TEXT_W = 11906 - 1418 - 567;
 const NBSP = " ";
 
@@ -132,13 +132,17 @@ const sp = (line = LINE15, before = 0, after = 0) => ({ lineRule: "auto", line, 
 const P = (text, extra = {}) => new Paragraph({
   children: runs(text), alignment: AlignmentType.JUSTIFIED, indent: { firstLine: INDENT }, spacing: sp(), ...extra,
 });
-const EMPTY = (line = LINE15) => new Paragraph({ children: [], spacing: sp(line) });
+const EMPTY = (extra = {}) => new Paragraph({ children: [], spacing: sp(), ...extra });
 
 // ---------- емітер з контролем порожніх рядків ----------
 let body = [];
 let lastBlank = true;
 function emit(...ps) { for (const p of ps) body.push(p); lastBlank = false; }
 function blank() { if (!lastBlank) { body.push(EMPTY()); lastBlank = true; } }
+// Заголовки не мають інтервалів «перед» і «після»: від тексту їх відділяють звичайні порожні
+// рядки (п. 5.1 методички). Рядок після заголовка тримається разом із текстом, щоб заголовок
+// не лишився сам унизу сторінки.
+function blankAfterHeading() { body.push(EMPTY({ keepNext: true })); lastBlank = true; }
 
 // Заголовки, що входять до змісту (від ВСТУПУ до аркуша ДОДАТКИ), мають вбудовані стилі Word
 // Heading 1 і Heading 2: з них Word будує зміст. АНОТАЦІЯ, ABSTRACT, ПЕРЕЛІК СКОРОЧЕНЬ і ЗМІСТ
@@ -147,15 +151,15 @@ let inToc = false;
 // закладка, на яку посилається рядок змісту; номер збігається з порядком у tocEntries
 const tocAnchor = (i) => `_Toc${210000001 + i}`;
 const tocHeading = (text) => [new Bookmark({ id: tocAnchor(tocEntries.length), children: [new TextRun(text)] })];
-function structuralHeading(text, { toc = true, newPage = true } = {}) {
+function structuralHeading(text, { toc = true, newPage = true, blankAfter = true } = {}) {
   const upper = text.toUpperCase();
   body.push(inToc
     ? new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: newPage, children: tocHeading(upper) })
     : new Paragraph({
-      pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
+      pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(),
       children: [new TextRun({ text: upper, bold: true, font: FONT, size: 28 })],
     }));
-  lastBlank = true;
+  if (blankAfter) blankAfterHeading();
   if (toc) tocEntries.push({ level: 0, text });
 }
 function chapterHeading(text) {
@@ -163,11 +167,12 @@ function chapterHeading(text) {
 }
 function subHeading(text, level) {
   if (level !== 1) throw new Error("only two heading levels are used: " + text);
-  body.push(new Paragraph({
-    heading: HeadingLevel.HEADING_2, ...(lastBlank ? { spacing: sp(LINE15, 0, BLANK) } : {}),
-    children: tocHeading(text),
-  }));
-  lastBlank = true;
+  // на початку сторінки порожній рядок перед назвою підрозділу не ставиться (п. 5.1 методички)
+  const top = TOPS[text.split(" ")[0]] === true;
+  if (!top) blank();
+  else if (lastBlank) body.pop();
+  body.push(new Paragraph({ heading: HeadingLevel.HEADING_2, pageBreakBefore: top, children: tocHeading(text) }));
+  blankAfterHeading();
   tocEntries.push({ level, text });
 }
 
@@ -223,7 +228,7 @@ function captionPara(text, extra = {}) {
 function table(t, label) {
   const widths = colWidths(t.widths);
   const splits = SPLITS[label] || [];
-  tableKeys.push({ id: label, keys: t.rows.map((r) => String(r[0]).split("\n")[0]) });
+  tableKeys.push({ id: label, after: tocEntries.length, keys: t.rows.map((r) => String(r[0]).split("\n")[0]) });
   const numRow = () => new TableRow({ cantSplit: true, children: widths.map((w, i) => cell(String(i + 1), w, { center: true })) });
   const headRow = new TableRow({ cantSplit: true, children: t.head.map((h, i) => cell(h, widths[i], { bold: true, center: true, keep: true })) });
   const dataRow = (r) => new TableRow({ cantSplit: true, children: r.map((c, i) => cell(c, widths[i])) });
@@ -396,7 +401,7 @@ emit(...refOrder.map((k) => new Paragraph({ numbering: { reference: "refs", leve
 // аркуш ДОДАТКИ має номер сторінки, а рядки додатків його не мають (ключ \n у полі TC).
 const mainBody = body;
 body = Array.from({ length: 13 }, () => EMPTY());
-structuralHeading("ДОДАТКИ", { newPage: false });
+structuralHeading("ДОДАТКИ", { newPage: false, blankAfter: false });
 inToc = false;
 const appSheet = body;
 body = []; lastBlank = true;
@@ -410,7 +415,7 @@ for (const ap of end.appendices) {
       ...["begin", null, "end"].map((type) => importXml(`<w:r><w:rPr><w:vanish/></w:rPr>${type
         ? `<w:fldChar w:fldCharType="${type}"/>` : `<w:instrText xml:space="preserve"> TC "${xml(entry)}" \\l 2 \\n </w:instrText>`}</w:r>`)),
       new TextRun(ap.title)] })] }));
-  lastBlank = true;
+  blankAfterHeading();
   renderBlocks(ap.blocks, { app: true });
   if (lastBlank) body.pop(); // порожній рядок у кінці додатка міг би створити порожню сторінку
 }
@@ -433,8 +438,9 @@ const tocRow = (e, i) => {
     + "</w:hyperlink></w:p>";
 };
 const toc = [
-  new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
+  new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(),
     children: [new TextRun({ text: "ЗМІСТ", bold: true, font: FONT, size: 28 })] }),
+  EMPTY({ keepNext: true }),
   importXml(
     '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>'
     + tocEntries.map(tocRow).join("")
@@ -462,16 +468,16 @@ const doc = new Document({
     default: {
       document: { run: { font: FONT, size: 28, color: "000000" }, paragraph: { spacing: { line: LINE15 } } },
       // оформлення заголовків за методичкою: TNR 14 жирний, розділи по центру великими літерами,
-      // підрозділи з абзацного відступу; порожній рядок (14 pt × 1,5) між заголовком і текстом
+      // підрозділи з абзацного відступу; інтервалів немає, порожні рядки стоять окремими абзацами
       heading1: {
         run: { font: FONT, size: 28, bold: true, italics: false, color: "000000" },
         paragraph: { alignment: AlignmentType.CENTER, indent: { left: 0, firstLine: 0 }, keepNext: true, keepLines: true,
-          spacing: { lineRule: "auto", line: LINE15, before: 0, after: BLANK }, outlineLevel: 0 },
+          spacing: sp(), outlineLevel: 0 },
       },
       heading2: {
         run: { font: FONT, size: 28, bold: true, italics: false, color: "000000" },
         paragraph: { alignment: AlignmentType.LEFT, indent: { left: 0, firstLine: INDENT }, keepNext: true, keepLines: true,
-          spacing: { lineRule: "auto", line: LINE15, before: BLANK, after: BLANK }, outlineLevel: 1 },
+          spacing: sp(), outlineLevel: 1 },
       },
       // рядки змісту є посиланнями: без цього Word зробив би їх синіми з підкресленням
       hyperlink: { run: { color: "000000", underline: { type: "none" } } },
@@ -491,7 +497,7 @@ const doc = new Document({
     { id: "AppendixLabel", name: "Додаток", basedOn: "Normal", next: "AppendixTitle",
       run: { font: FONT, size: 28 }, paragraph: { alignment: AlignmentType.RIGHT, spacing: sp(), keepNext: true, outlineLevel: 2 } },
     { id: "AppendixTitle", name: "Назва додатка", basedOn: "Normal", next: "Normal",
-      run: { font: FONT, size: 28, bold: true }, paragraph: { alignment: AlignmentType.CENTER, spacing: sp(LINE15, 0, BLANK), keepNext: true } },
+      run: { font: FONT, size: 28, bold: true }, paragraph: { alignment: AlignmentType.CENTER, spacing: sp(), keepNext: true } },
     // основні стилі бланків: у кожного бланка свій, як у файлах кафедри
     { id: "FormTitle", name: "Бланк титулу", basedOn: "Normal", run: { font: FONT, size: 24 },
       paragraph: { alignment: AlignmentType.LEFT, spacing: sp(240) } },

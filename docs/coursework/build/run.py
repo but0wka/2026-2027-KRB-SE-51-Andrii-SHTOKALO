@@ -188,20 +188,48 @@ def table_splits(pgs: list[str], meta: dict, splits: dict, breaks: dict) -> bool
     return False
 
 
+def heading_tops(pgs: list[str], meta: dict, state: dict) -> bool:
+    """Підрозділ, що опинився першим на сторінці, отримує розрив сторінки замість
+    порожнього рядка перед назвою. Повертає True, якщо знайдено новий такий підрозділ."""
+    toc_page = next(i for i, p in enumerate(pgs) if has_line(p, "ЗМІСТ"))
+    first_lines = []
+    for p in pgs[toc_page + 1 :]:
+        lines = [norm(x) for x in p.splitlines() if x.strip()]
+        # перший рядок сторінки – її номер у колонтитулі
+        first_lines.append(next((x for x in lines if not re.fullmatch(r"\d+", x)), ""))
+    for i, entry in enumerate(meta["toc"]):
+        key = entry["text"].split(" ")[0]
+        if not re.fullmatch(r"\d\.\d", key) or key in state["tops"]:
+            continue
+        if any(line.startswith(norm(entry["text"])[:30]) for line in first_lines):
+            state["tops"][key] = True
+            # розриви таблиць після цього місця обчислюються заново
+            for table in meta["tables"]:
+                if table["after"] > i:
+                    state["splits"].pop(table["id"], None)
+                    state["breaks"].pop(table["id"], None)
+            print("page starts with", key)
+            return True
+    return False
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     env = dict(os.environ, NODE_PATH=run([tool("npm"), "root", "-g"]).stdout.strip())
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     state.setdefault("splits", {})
     state.setdefault("breaks", {})
+    state.setdefault("tops", {})
     if "--reset" in sys.argv:
-        state["splits"], state["breaks"] = {}, {}
+        state["splits"], state["breaks"], state["tops"] = {}, {}, {}
     for n in range(MAX_PASSES):
         build(env)
         meta = json.loads((OUT / "meta.json").read_text(encoding="utf-8"))
         pgs = pages()
         toc, stats = analyse(pgs, meta)
         changed = table_splits(pages("-raw"), meta, state["splits"], state["breaks"])
+        if not changed:
+            changed = heading_tops(pgs, meta, state)
         if toc != state.get("toc") or stats != state.get("stats"):
             changed = True
         state["toc"], state["stats"] = toc, stats
