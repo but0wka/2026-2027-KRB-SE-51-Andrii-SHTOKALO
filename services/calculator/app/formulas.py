@@ -48,7 +48,7 @@ def lead_times(deps: list[Deployment], start: datetime, end: datetime) -> list[f
 
 def change_failure_rate(deps: list[Deployment], start: datetime, end: datetime) -> float | None:
     period = [d for d in deps if _in_period(d, start, end)]
-    return sum(d.is_failure for d in period) / len(period) if period else None
+    return sum(not d.succeeded for d in period) / len(period) if period else None
 
 
 def restore_times(deps: list[Deployment], start: datetime, end: datetime) -> list[float]:
