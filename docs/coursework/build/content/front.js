@@ -66,6 +66,7 @@ const abbreviations = [
     ["NFR", "Non-Functional Requirement, нефункціональна вимога"],
     ["OIDC", "OpenID Connect, протокол автентифікації на основі OAuth 2.0"],
     ["REST", "Representational State Transfer, архітектурний стиль вебінтерфейсів"],
+    ["SSH", "Secure Shell, протокол захищеного віддаленого доступу"],
     ["TLS", "Transport Layer Security, протокол захисту транспортного рівня"],
     ["UML", "Unified Modeling Language, уніфікована мова моделювання"],
     ["US", "User Story, історія користувача"],

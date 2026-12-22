@@ -1,9 +1,9 @@
 @startuml data-model
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ClassAttributeFontSize 14
-skinparam nodesep 30
-skinparam ranksep 45
+skinparam defaultFontSize 18
+skinparam ClassAttributeFontSize 17
+skinparam nodesep 26
+skinparam ranksep 38
 skinparam linetype ortho
 hide circle
 hide empty members
@@ -13,7 +13,7 @@ entity "repository" as repository {
   * id : bigserial <<PK>>
   --
   * full_name : text <<UQ>>
-  * mode : text {workflow, release}
+  * mode : text
   * deploy_workflow : text
   default_branch : text
   * created_at : timestamptz
@@ -23,9 +23,9 @@ entity "repository" as repository {
 entity "deployment" as deployment {
   * id : bigserial <<PK>>
   --
-  * repo_id : bigint <<FK>>
-  * source : text {workflow_run, release}
-  * external_id : bigint
+  * repo_id : bigint <<FK, UQ>>
+  * source : text <<UQ>>
+  * external_id : bigint <<UQ>>
   * sha : text
   tag : text
   * deployed_at : timestamptz
@@ -35,8 +35,6 @@ entity "deployment" as deployment {
   is_failure : boolean
   failure_reason : text
   is_rework : boolean
-  ..
-  UQ (repo_id, source, external_id)
 }
 entity "git_commit" as git_commit {
   * repo_id : bigint <<PK, FK>>
@@ -47,7 +45,7 @@ entity "git_commit" as git_commit {
 }
 entity "deployment_commit" as deployment_commit {
   * deployment_id : bigint <<PK, FK>>
-  * sha : text <<PK>>
+  * sha : text <<PK, FK>>
   --
   * repo_id : bigint <<FK>>
 }
@@ -76,7 +74,7 @@ entity "http_cache" as http_cache {
   * etag : text
 }
 entity "collector_state" as collector_state {
-  * id : smallint <<PK>> (= 1)
+  * id : smallint <<PK>>
   --
   last_cycle_started : timestamptz
   last_cycle_finished : timestamptz
@@ -84,11 +82,14 @@ entity "collector_state" as collector_state {
   rate_limit_reset : timestamptz
 }
 
-repository ||--o{ deployment
-repository ||--o{ git_commit
-repository ||--o{ incident
-repository ||---o{ metric_snapshot
-repository ||---o{ http_cache
-deployment ||--o{ deployment_commit
-git_commit ||--o{ deployment_commit
+metric_snapshot }o-u-|| repository
+incident }o-u-|| repository
+repository ||-d-o{ deployment
+http_cache }o-r-|| repository
+repository ||-r-o{ git_commit
+git_commit ||-d-o{ deployment_commit
+deployment ||-r-o{ deployment_commit
+http_cache -[hidden]d- incident
+incident -[hidden]d- metric_snapshot
+deployment_commit -[hidden]d- collector_state
 @enduml

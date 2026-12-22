@@ -1,29 +1,31 @@
 @startuml classes-calculator
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ClassAttributeFontSize 14
+skinparam defaultFontSize 18
+skinparam ClassAttributeFontSize 17
+skinparam ArrowFontSize 16
 skinparam nodesep 25
-skinparam ranksep 40
+skinparam ranksep 34
 skinparam classAttributeIconSize 0
 hide empty members
 hide circle
 
 package "calculator" {
-  class "Settings" as KSettings <<dataclass>> {
-    interval_seconds: int
-    failure_window_days: int
-    periods: tuple[int, ...]
-  }
   class job <<module>> {
     + run_calculation(pool, settings)
     + recalculate_repository(conn, repo, settings)
     - _load(conn, repo_id)
   }
+  class "Settings" as KSettings <<dataclass>> {
+    interval_seconds: int
+    failure_window_days: int
+    periods: tuple[int, ...]
+  }
   class rules <<module>> {
-    + classify(mode, deployments, incidents, window_days)
-    - _classify_workflow_runs(deployments, window)
-    - _classify_releases(deployments, window)
-    - _apply_incidents(deployments, incidents, window)
+    + classify(mode, deployments,
+    incidents, window_days)
+    - _classify_workflow_runs(...)
+    - _classify_releases(...)
+    - _apply_incidents(...)
   }
   class formulas <<module>> {
     + compute_all(deps, start, end): dict
@@ -54,11 +56,12 @@ package "calculator" {
   }
 }
 
+job .right.> KSettings
 job ..> rules : <<call>>
 job ..> formulas : <<call>>
-job ..> KSettings
-rules ..> Deployment : marks failures,\nrework
 rules ..> Incident
+rules ..> Deployment : marks failures,\nrework
 formulas ..> Deployment
-Deployment "1" o-- "0..*" Commit : ships >
+Deployment "1" o-right- "0..*" Commit : ships
+Incident -[hidden]right- Deployment
 @enduml

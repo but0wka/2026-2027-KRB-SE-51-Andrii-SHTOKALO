@@ -1,40 +1,34 @@
 @startuml seq-collection
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ArrowFontSize 14
-skinparam ParticipantPadding 12
-skinparam BoxPadding 8
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam SequenceGroupFontSize 17
+skinparam ParticipantPadding 4
+skinparam BoxPadding 4
+hide footbox
 autonumber
-
-participant "APScheduler" as sch
+participant "Scheduler" as sch
 participant "sync" as sync
 participant "GitHubClient" as gh
-database "PostgreSQL" as db
+participant "PostgreSQL" as db
 participant "GitHub\nREST API" as api
 
 sch -> sync : run_cycle()
 sync -> db : SELECT repositories
-loop for each repository (own transaction)
-  sync -> gh : get("/repos/{name}")
-  gh -> api : GET /repos/{name}
-  api --> gh : 200, default_branch
-  sync -> db : SELECT etag FROM http_cache
+loop each repository, own transaction
+  sync -> db : SELECT etag
   sync -> gh : get(runs, etag)
-  gh -> api : GET .../workflows/deploy.yml/runs\nIf-None-Match: "etag"
+  gh -> api : GET .../runs, If-None-Match
   alt nothing changed
-    api --> gh : 304 Not Modified\n(not counted in the rate limit)
-    gh --> sync : response 304
+    api --> gh : 304 Not Modified
   else new runs
-    api --> gh : 200, runs, ETag, Link: next
+    api --> gh : 200, runs, ETag
     gh --> sync : pages()
-    sync -> db : INSERT deployment ... ON CONFLICT DO UPDATE
-    sync -> db : UPSERT http_cache (new ETag)
+    sync -> db : UPSERT deployment, http_cache
   end
   sync -> gh : get(compare, issues)
-  gh -> api : GET compare, issues?labels=incident
-  api --> gh : 200
-  sync -> db : INSERT git_commit, deployment_commit, incident
-  sync -> db : COMMIT, last_synced_at = now()
+  gh --> sync : commits, incidents
+  sync -> db : INSERT, COMMIT
 end
-sync -> db : UPDATE collector_state (rate limit)
+sync -> db : UPDATE collector_state
 @enduml

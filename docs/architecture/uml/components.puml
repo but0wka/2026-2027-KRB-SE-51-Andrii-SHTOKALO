@@ -1,10 +1,9 @@
 @startuml components
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ArrowFontSize 14
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
 skinparam nodesep 45
-skinparam ranksep 38
-
+skinparam ranksep 34
 actor "Browser" as browser
 component "Caddy\nreverse proxy" as proxy
 interface "HTTPS" as https

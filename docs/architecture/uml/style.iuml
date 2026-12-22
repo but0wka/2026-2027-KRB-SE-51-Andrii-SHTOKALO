@@ -1,7 +1,7 @@
 ' Common look of the UML diagrams of the DORA Meter coursework (PlantUML).
 skinparam dpi 220
-skinparam defaultFontName "DejaVu Sans"
-skinparam defaultFontSize 16
+skinparam defaultFontName "Liberation Sans"
+skinparam defaultFontSize 17
 skinparam shadowing false
 skinparam roundCorner 6
 skinparam ArrowColor #333333

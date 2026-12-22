@@ -1,37 +1,37 @@
 @startuml classes-collector-web
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ClassAttributeFontSize 14
+skinparam defaultFontSize 18
+skinparam ClassAttributeFontSize 17
+skinparam ArrowFontSize 16
 skinparam nodesep 25
-skinparam ranksep 40
+skinparam ranksep 34
 skinparam classAttributeIconSize 0
 hide empty members
 hide circle
 
 package "collector" {
+  class sync <<module>> {
+    + run_cycle(pool, gh, settings, stop)
+    + sync_repository(conn, gh, settings, repo)
+    - _get_conditional(conn, gh, repo_id, ...)
+    - _save_etag(conn, repo_id, key, response)
+  }
   class "Settings" as CSettings <<dataclass>> {
     github_token: str
     interval_minutes: int
     history_days: int
     max_pages: int
   }
-  class sync <<module>> {
-    + run_cycle(pool, gh, settings, stop)
-    + sync_repository(conn, gh, settings, repo)
-    - _get_conditional(conn, gh, repo_id, path, params)
-    - _save_etag(conn, repo_id, key, response)
-  }
   class GitHubClient {
     - _http: httpx.Client
     + rate_limit_remaining: int | None
     + rate_limit_reset: datetime | None
     + get(url, params, etag): Response
-    + pages(first, key, max_pages): Iterator[dict]
+    + pages(first, key, max_pages): Iterator
     + close()
   }
   class SyncError <<exception>>
 }
-
 package "web" {
   class SnapshotCollector {
     + collect(): Iterator[GaugeMetricFamily]
@@ -42,9 +42,9 @@ package "web" {
     + overall_level(metrics): str | None
   }
 }
-
+sync .right.> CSettings
 sync --> GitHubClient : uses
-sync ..> CSettings
 sync ..> SyncError : <<raise>>
-GitHubClient -[hidden]down- SnapshotCollector
+GitHubClient -[hidden]- SnapshotCollector
+SnapshotCollector -[hidden]right- levels
 @enduml

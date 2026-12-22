@@ -1,36 +1,33 @@
 @startuml seq-cd
 !include style.iuml
-skinparam defaultFontSize 15
-skinparam ArrowFontSize 14
-skinparam ParticipantPadding 10
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 17
+skinparam SequenceGroupFontSize 17
+skinparam ParticipantPadding 2
+skinparam BoxPadding 2
+hide footbox
 autonumber
+participant "GitHub\nmain" as gh
+participant "CI" as ci
+participant "CD" as cd
+participant "Azure\nNSG" as az
+participant "VM\nAnsible" as vm
+participant "web\n/health" as app
 
-actor "Developer" as dev
-participant "GitHub\n(main)" as gh
-participant "CI\nworkflow" as ci
-participant "CD\nworkflow" as cd
-participant "Azure\n(Entra ID, NSG)" as az
-participant "VM\n(Ansible, Compose)" as vm
-participant "DORA Meter\n/health" as app
-
-dev -> gh : merge pull request
 gh -> ci : push to main
-ci -> ci : lint, tests, Trivy,\nbuild, push sha-<7>
-ci --> gh : success
-gh -> cd : workflow_run (completed)
-cd -> az : OIDC login
-cd -> az : open SSH for runner IP
-cd -> vm : ansible-playbook\ndeploy.yml (sha-<7>)
-vm -> vm : save previous tag,\nwrite release.env
-vm -> vm : compose pull, up --wait
-vm -> app : GET /health (retries)
+ci -> ci : checks, build,\npush sha-<7>
+ci -> cd : workflow_run
+cd -> az : OIDC login, open SSH\nfor the runner IP
+cd -> vm : ansible-playbook deploy.yml
+vm -> vm : save previous tag,\npull, up --wait
+vm -> app : GET /health
+app --> vm : version
 alt version == image_tag
-  app --> vm : 200, version
   vm --> cd : ok
-else failure
-  vm -> vm : rollback: previous tag,\ncompose up --wait
-  vm --> cd : failed (run is red)
+  cd -> app : external smoke test
+else check failed
+  vm -> vm : roll back to\nthe previous tag
+  vm --> cd : failed, red run
 end
-cd -> app : external smoke test
 cd -> az : close SSH (always)
 @enduml

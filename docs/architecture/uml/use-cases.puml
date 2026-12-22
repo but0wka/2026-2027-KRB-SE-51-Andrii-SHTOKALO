@@ -2,22 +2,22 @@
 !include style.iuml
 left to right direction
 skinparam packageStyle rectangle
-skinparam defaultFontSize 16
-skinparam nodesep 8
-skinparam ranksep 28
+skinparam defaultFontSize 18
+skinparam ArrowFontSize 16
+skinparam nodesep 6
+skinparam ranksep 22
 
 actor "Guest" as guest
 actor "Team Lead /\nDeveloper" as user
 actor "Admin" as admin
 actor "DevOps\nEngineer" as devops
-
 actor "Scheduler" as timer
 actor "GitHub\nREST API" as gh <<system>>
 actor "Prometheus" as prom <<system>>
 
 rectangle "DORA Meter" {
-  usecase "Read\nmethodology" as UC0
-  usecase "Sign in\nwith GitHub" as UC1
+  usecase "View start\npage" as UC0
+  usecase "Sign in with\nGitHub (planned)" as UC1
   usecase "Add / remove\nrepository" as UC2
   usecase "Set deploy-\nment rule" as UC3
   usecase "View DORA\nmetrics" as UC4
@@ -32,7 +32,7 @@ rectangle "DORA Meter" {
 }
 
 guest --> UC0
-user --> UC1
+guest --> UC1
 user --> UC2
 user --> UC3
 user --> UC4
@@ -40,7 +40,6 @@ user --> UC11
 user --> UC13
 admin --> UC15
 devops --> UC14
-
 UC10 .up.> UC4 : <<extend>>
 UC12 .up.> UC4 : <<extend>>
 UC3 ..> UCK : <<include>>
@@ -49,7 +48,6 @@ UCK <-- timer
 UCC --> gh
 prom --> UC14
 UC2 -[hidden]-> UCC
-
 guest <|-- user
 user <|-- admin
 @enduml
