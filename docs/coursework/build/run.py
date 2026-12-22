@@ -21,8 +21,8 @@ OUT = BUILD_DIR / "out"
 DOCX = OUT / "kp.docx"
 PDF = OUT / "kp.pdf"
 STATE = BUILD_DIR / "state.json"
-# LibreOffice: обгортка sandbox-середовища, якщо вона є, інакше soffice з PATH
-SOFFICE_PY = Path(os.environ.get("SOFFICE_PY", "/mnt/skills/public/docx/scripts/office/soffice.py"))
+# LibreOffice: скрипт-обгортка зі змінної SOFFICE_PY, якщо її задано, інакше soffice з PATH
+SOFFICE_PY = os.environ.get("SOFFICE_PY")
 MAX_PASSES = 40
 # формули: розмір основного тексту (14 pt) і шрифт Cambria Math
 MATH_RUN = (
@@ -81,7 +81,7 @@ def build(env: dict) -> None:
                 data = text.encode("utf-8")
             zout.writestr(item, data)
     tmp.replace(DOCX)
-    soffice = [sys.executable, str(SOFFICE_PY)] if SOFFICE_PY.exists() else [tool("soffice")]
+    soffice = [sys.executable, SOFFICE_PY] if SOFFICE_PY else [tool("soffice")]
     run([*soffice, "--headless", "--convert-to", "pdf", "--outdir", str(OUT), str(DOCX)])
 
 
