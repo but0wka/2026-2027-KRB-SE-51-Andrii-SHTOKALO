@@ -7,7 +7,7 @@ const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Tab,
   AlignmentType, WidthType, BorderStyle, LevelFormat, Header, PageNumber, VerticalAlign,
   TableLayoutType, TabStopType, LeaderType, Math: OMath, MathRun, MathFraction, MathSubScript,
-  SectionType, NumberFormat, LevelSuffix,
+  SectionType, NumberFormat, LevelSuffix, HeadingLevel,
 } = require("docx");
 
 const DIR = __dirname;
@@ -140,11 +140,18 @@ let lastBlank = true;
 function emit(...ps) { for (const p of ps) body.push(p); lastBlank = false; }
 function blank() { if (!lastBlank) { body.push(EMPTY()); lastBlank = true; } }
 
+// Заголовки, що входять до змісту (від ВСТУПУ до ДОДАТКІВ), мають вбудовані стилі Word
+// Heading 1 і Heading 2, щоб зміст можна було згенерувати в Word автоматично.
+// АНОТАЦІЯ, ABSTRACT, ПЕРЕЛІК СКОРОЧЕНЬ і ЗМІСТ до змісту не входять і лишаються звичайними абзацами.
+let inToc = false;
 function structuralHeading(text, { toc = true } = {}) {
-  body.push(new Paragraph({
-    pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
-    children: [new TextRun({ text: text.toUpperCase(), bold: true, font: FONT, size: 28 })],
-  }));
+  const upper = text.toUpperCase();
+  body.push(inToc
+    ? new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, children: [new TextRun(upper)] })
+    : new Paragraph({
+      pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
+      children: [new TextRun({ text: upper, bold: true, font: FONT, size: 28 })],
+    }));
   lastBlank = true;
   if (toc) tocEntries.push({ level: 0, text });
 }
@@ -152,10 +159,10 @@ function chapterHeading(text) {
   structuralHeading(text);
 }
 function subHeading(text, level) {
+  if (level !== 1) throw new Error("only two heading levels are used: " + text);
   body.push(new Paragraph({
-    alignment: AlignmentType.LEFT, indent: { firstLine: INDENT }, keepNext: true, keepLines: true,
-    spacing: sp(LINE15, lastBlank ? 0 : BLANK, BLANK),
-    children: [new TextRun({ text, bold: true, font: FONT, size: 28 })],
+    heading: HeadingLevel.HEADING_2, ...(lastBlank ? { spacing: sp(LINE15, 0, BLANK) } : {}),
+    children: [new TextRun(text)],
   }));
   lastBlank = true;
   tocEntries.push({ level, text });
@@ -441,6 +448,7 @@ renderBlocks(front.abbreviations);
 // охоплює елементи від ВСТУП до СПИСКУ ВИКОРИСТАНИХ ДЖЕРЕЛ включно
 const tocAt = body.length;
 tocEntries.length = 0;
+inToc = true;
 renderBlocks(front.intro);
 chapters.forEach((ch) => renderBlocks(ch));
 renderBlocks(end.conclusions);
@@ -449,12 +457,19 @@ numberingConfigs.push({ reference: "refs", levels: [{ level: 0, format: LevelFor
   alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 0, firstLine: INDENT } }, run: { font: FONT } } }] });
 emit(...refOrder.map((k) => new Paragraph({ numbering: { reference: "refs", level: 0 }, alignment: AlignmentType.JUSTIFIED,
   spacing: sp(), children: runs(end.refs[k]) })));
+inToc = false;
 
-// зміст
+// зміст: студент генерує його в Word за стилями заголовків, тому тут лише назва «ЗМІСТ»
+// і порожні сторінки під нього (TOC_PAGES = обсяг змісту з двох рівнів, виміряний у режимі static)
+const TOC_MODE = process.env.TOC_MODE || "blank";
+const TOC_PAGES = 1;
 const toc = [];
 toc.push(new Paragraph({ pageBreakBefore: true, alignment: AlignmentType.CENTER, keepNext: true, spacing: sp(LINE15, 0, BLANK),
   children: [new TextRun({ text: "ЗМІСТ", bold: true, font: FONT, size: 28 })] }));
-tocEntries.forEach((e, i) => {
+if (TOC_MODE === "blank") {
+  toc.push(EMPTY());
+  for (let i = 1; i < TOC_PAGES; i++) toc.push(new Paragraph({ pageBreakBefore: true, children: [] }));
+} else tocEntries.forEach((e, i) => {
   const key = `${i}:${e.text}`;
   const pg = TOCPAGES[key] ?? "00";
   const left = [0, 283, 567][e.level];
@@ -500,7 +515,28 @@ const doc = new Document({
   creator: meta.studentFull,
   title: "Курсовий проєкт: " + meta.topic,
   styles: {
-    default: { document: { run: { font: FONT, size: 28, color: "000000" }, paragraph: { spacing: { line: LINE15 } } } },
+    default: {
+      document: { run: { font: FONT, size: 28, color: "000000" }, paragraph: { spacing: { line: LINE15 } } },
+      // оформлення заголовків за методичкою: TNR 14 жирний, розділи по центру великими літерами,
+      // підрозділи з абзацного відступу; порожній рядок (14 pt × 1,5) між заголовком і текстом
+      heading1: {
+        run: { font: FONT, size: 28, bold: true, italics: false, color: "000000" },
+        paragraph: { alignment: AlignmentType.CENTER, indent: { left: 0, firstLine: 0 }, keepNext: true, keepLines: true,
+          spacing: { lineRule: "auto", line: LINE15, before: 0, after: BLANK }, outlineLevel: 0 },
+      },
+      heading2: {
+        run: { font: FONT, size: 28, bold: true, italics: false, color: "000000" },
+        paragraph: { alignment: AlignmentType.LEFT, indent: { left: 0, firstLine: INDENT }, keepNext: true, keepLines: true,
+          spacing: { lineRule: "auto", line: LINE15, before: BLANK, after: BLANK }, outlineLevel: 1 },
+      },
+    },
+    // стилі елементів змісту, які Word застосує під час автоматичного створення змісту
+    paragraphStyles: [
+      { id: "TOC1", name: "toc 1", basedOn: "Normal", next: "Normal", uiPriority: 39,
+        run: { font: FONT, size: 28 }, paragraph: { spacing: { lineRule: "auto", line: LINE15, before: 0, after: 0 }, indent: { left: 0, right: 400 } } },
+      { id: "TOC2", name: "toc 2", basedOn: "Normal", next: "Normal", uiPriority: 39,
+        run: { font: FONT, size: 28 }, paragraph: { spacing: { lineRule: "auto", line: LINE15, before: 0, after: 0 }, indent: { left: 283, right: 400 } } },
+    ],
   },
   numbering: { config: numberingConfigs },
   sections: [
@@ -508,8 +544,8 @@ const doc = new Document({
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps({ pageNumbers: { start: 3, formatType: NumberFormat.DECIMAL } }) },
       headers: { default: numHeader }, children: body },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps() }, headers: { default: emptyHeader },
-      children: [...Array.from({ length: 13 }, () => EMPTY()), new Paragraph({ alignment: AlignmentType.CENTER, spacing: sp(),
-        children: [new TextRun({ text: "ДОДАТКИ", bold: true, font: FONT, size: 28 })] })] },
+      children: [...Array.from({ length: 13 }, () => EMPTY()),
+        new Paragraph({ heading: HeadingLevel.HEADING_1, spacing: sp(), children: [new TextRun("ДОДАТКИ")] })] },
     { properties: { type: SectionType.NEXT_PAGE, ...pageProps() }, headers: { default: emptyHeader }, children: appBody },
   ],
 });

@@ -57,6 +57,12 @@ def build(env: dict) -> None:
             data = zin.read(item.filename)
             if item.filename == "word/document.xml":
                 data = data.decode("utf-8").replace("<m:r>", MATH_RUN).encode("utf-8")
+            if item.filename == "word/styles.xml":
+                # Word записує вбудовані стилі заголовків малими літерами («heading 1»)
+                text = data.decode("utf-8")
+                for level in ("1", "2"):
+                    text = text.replace(f'<w:name w:val="Heading {level}"/>', f'<w:name w:val="heading {level}"/>')
+                data = text.encode("utf-8")
             zout.writestr(item, data)
     tmp.replace(DOCX)
     soffice = [sys.executable, str(SOFFICE_PY)] if SOFFICE_PY.exists() else [tool("soffice")]
@@ -88,7 +94,7 @@ def analyse(pgs: list[str], meta: dict) -> tuple[dict, dict]:
     def printed(i: int) -> int:
         return i - ann + 3
 
-    toc_page = next(i for i, p in enumerate(flat) if p.startswith("ЗМІСТ") or " ЗМІСТ " in p[:30])
+    toc_page = next(i for i, p in enumerate(pgs) if has_line(p, "ЗМІСТ"))
     toc = {}
     start = toc_page + 1
     for entry in meta["toc"]:
